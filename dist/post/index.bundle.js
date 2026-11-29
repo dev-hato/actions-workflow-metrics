@@ -22142,6 +22142,608 @@ var require_src = __commonJS(function(exports, module) {
   }
 });
 
+// node_modules/agent-base/dist/helpers.js
+var require_helpers = __commonJS(function(exports) {
+  var __createBinding = exports && exports.__createBinding || (Object.create ? function(o, m, k, k2) {
+    if (k2 === undefined)
+      k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() {
+        return m[k];
+      } };
+    }
+    Object.defineProperty(o, k2, desc);
+  } : function(o, m, k, k2) {
+    if (k2 === undefined)
+      k2 = k;
+    o[k2] = m[k];
+  });
+  var __setModuleDefault = exports && exports.__setModuleDefault || (Object.create ? function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+  } : function(o, v) {
+    o["default"] = v;
+  });
+  var __importStar = exports && exports.__importStar || function(mod) {
+    if (mod && mod.__esModule)
+      return mod;
+    var result = {};
+    if (mod != null) {
+      for (var k in mod)
+        if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k))
+          __createBinding(result, mod, k);
+    }
+    __setModuleDefault(result, mod);
+    return result;
+  };
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.req = exports.json = exports.toBuffer = undefined;
+  var http = __importStar(__require("http"));
+  var https = __importStar(__require("https"));
+  async function toBuffer(stream) {
+    let length = 0;
+    const chunks = [];
+    for await (const chunk of stream) {
+      length += chunk.length;
+      chunks.push(chunk);
+    }
+    return Buffer.concat(chunks, length);
+  }
+  exports.toBuffer = toBuffer;
+  async function json(stream) {
+    const buf = await toBuffer(stream);
+    const str = buf.toString("utf8");
+    try {
+      return JSON.parse(str);
+    } catch (_err) {
+      const err = _err;
+      err.message += ` (input: ${str})`;
+      throw err;
+    }
+  }
+  exports.json = json;
+  function req(url, opts = {}) {
+    const href = typeof url === "string" ? url : url.href;
+    const req = (href.startsWith("https:") ? https : http).request(url, opts);
+    const promise = new Promise((resolve, reject) => {
+      req.once("response", resolve).once("error", reject).end();
+    });
+    req.then = promise.then.bind(promise);
+    return req;
+  }
+  exports.req = req;
+});
+
+// node_modules/agent-base/dist/index.js
+var require_dist = __commonJS(function(exports) {
+  var __createBinding = exports && exports.__createBinding || (Object.create ? function(o, m, k, k2) {
+    if (k2 === undefined)
+      k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() {
+        return m[k];
+      } };
+    }
+    Object.defineProperty(o, k2, desc);
+  } : function(o, m, k, k2) {
+    if (k2 === undefined)
+      k2 = k;
+    o[k2] = m[k];
+  });
+  var __setModuleDefault = exports && exports.__setModuleDefault || (Object.create ? function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+  } : function(o, v) {
+    o["default"] = v;
+  });
+  var __importStar = exports && exports.__importStar || function(mod) {
+    if (mod && mod.__esModule)
+      return mod;
+    var result = {};
+    if (mod != null) {
+      for (var k in mod)
+        if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k))
+          __createBinding(result, mod, k);
+    }
+    __setModuleDefault(result, mod);
+    return result;
+  };
+  var __exportStar = exports && exports.__exportStar || function(m, exports2) {
+    for (var p in m)
+      if (p !== "default" && !Object.prototype.hasOwnProperty.call(exports2, p))
+        __createBinding(exports2, m, p);
+  };
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.Agent = undefined;
+  var net = __importStar(__require("net"));
+  var http = __importStar(__require("http"));
+  var https_1 = __require("https");
+  __exportStar(require_helpers(), exports);
+  var INTERNAL = Symbol("AgentBaseInternalState");
+
+  class Agent extends http.Agent {
+    constructor(opts) {
+      super(opts);
+      this[INTERNAL] = {};
+    }
+    isSecureEndpoint(options) {
+      if (options) {
+        if (typeof options.secureEndpoint === "boolean") {
+          return options.secureEndpoint;
+        }
+        if (typeof options.protocol === "string") {
+          return options.protocol === "https:";
+        }
+      }
+      const { stack } = new Error;
+      if (typeof stack !== "string")
+        return false;
+      return stack.split(`
+`).some((l) => l.indexOf("(https.js:") !== -1 || l.indexOf("node:https:") !== -1);
+    }
+    incrementSockets(name) {
+      if (this.maxSockets === Infinity && this.maxTotalSockets === Infinity) {
+        return null;
+      }
+      if (!this.sockets[name]) {
+        this.sockets[name] = [];
+      }
+      const fakeSocket = new net.Socket({ writable: false });
+      this.sockets[name].push(fakeSocket);
+      this.totalSocketCount++;
+      return fakeSocket;
+    }
+    decrementSockets(name, socket) {
+      if (!this.sockets[name] || socket === null) {
+        return;
+      }
+      const sockets = this.sockets[name];
+      const index = sockets.indexOf(socket);
+      if (index !== -1) {
+        sockets.splice(index, 1);
+        this.totalSocketCount--;
+        if (sockets.length === 0) {
+          delete this.sockets[name];
+        }
+      }
+    }
+    getName(options) {
+      const secureEndpoint = this.isSecureEndpoint(options);
+      if (secureEndpoint) {
+        return https_1.Agent.prototype.getName.call(this, options);
+      }
+      return super.getName(options);
+    }
+    createSocket(req, options, cb) {
+      const connectOpts = {
+        ...options,
+        secureEndpoint: this.isSecureEndpoint(options)
+      };
+      const name = this.getName(connectOpts);
+      const fakeSocket = this.incrementSockets(name);
+      Promise.resolve().then(() => this.connect(req, connectOpts)).then((socket) => {
+        this.decrementSockets(name, fakeSocket);
+        if (socket instanceof http.Agent) {
+          try {
+            return socket.addRequest(req, connectOpts);
+          } catch (err) {
+            return cb(err);
+          }
+        }
+        this[INTERNAL].currentSocket = socket;
+        super.createSocket(req, options, cb);
+      }, (err) => {
+        this.decrementSockets(name, fakeSocket);
+        cb(err);
+      });
+    }
+    createConnection() {
+      const socket = this[INTERNAL].currentSocket;
+      this[INTERNAL].currentSocket = undefined;
+      if (!socket) {
+        throw new Error("No socket was returned in the `connect()` function");
+      }
+      return socket;
+    }
+    get defaultPort() {
+      return this[INTERNAL].defaultPort ?? (this.protocol === "https:" ? 443 : 80);
+    }
+    set defaultPort(v) {
+      if (this[INTERNAL]) {
+        this[INTERNAL].defaultPort = v;
+      }
+    }
+    get protocol() {
+      return this[INTERNAL].protocol ?? (this.isSecureEndpoint() ? "https:" : "http:");
+    }
+    set protocol(v) {
+      if (this[INTERNAL]) {
+        this[INTERNAL].protocol = v;
+      }
+    }
+  }
+  exports.Agent = Agent;
+});
+
+// node_modules/https-proxy-agent/dist/parse-proxy-response.js
+var require_parse_proxy_response = __commonJS(function(exports) {
+  var __importDefault = exports && exports.__importDefault || function(mod) {
+    return mod && mod.__esModule ? mod : { default: mod };
+  };
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.parseProxyResponse = undefined;
+  var debug_1 = __importDefault(require_src());
+  var debug = (0, debug_1.default)("https-proxy-agent:parse-proxy-response");
+  function parseProxyResponse(socket) {
+    return new Promise((resolve, reject) => {
+      let buffersLength = 0;
+      const buffers = [];
+      function read() {
+        const b = socket.read();
+        if (b)
+          ondata(b);
+        else
+          socket.once("readable", read);
+      }
+      function cleanup() {
+        socket.removeListener("end", onend);
+        socket.removeListener("error", onerror);
+        socket.removeListener("readable", read);
+      }
+      function onend() {
+        cleanup();
+        debug("onend");
+        reject(new Error("Proxy connection ended before receiving CONNECT response"));
+      }
+      function onerror(err) {
+        cleanup();
+        debug("onerror %o", err);
+        reject(err);
+      }
+      function ondata(b) {
+        buffers.push(b);
+        buffersLength += b.length;
+        const buffered = Buffer.concat(buffers, buffersLength);
+        const endOfHeaders = buffered.indexOf(`\r
+\r
+`);
+        if (endOfHeaders === -1) {
+          debug("have not received end of HTTP headers yet...");
+          read();
+          return;
+        }
+        const headerParts = buffered.slice(0, endOfHeaders).toString("ascii").split(`\r
+`);
+        const firstLine = headerParts.shift();
+        if (!firstLine) {
+          socket.destroy();
+          return reject(new Error("No header received from proxy CONNECT response"));
+        }
+        const firstLineParts = firstLine.split(" ");
+        const statusCode = +firstLineParts[1];
+        const statusText = firstLineParts.slice(2).join(" ");
+        const headers = {};
+        for (const header of headerParts) {
+          if (!header)
+            continue;
+          const firstColon = header.indexOf(":");
+          if (firstColon === -1) {
+            socket.destroy();
+            return reject(new Error(`Invalid header from proxy CONNECT response: "${header}"`));
+          }
+          const key = header.slice(0, firstColon).toLowerCase();
+          const value = header.slice(firstColon + 1).trimStart();
+          const current = headers[key];
+          if (typeof current === "string") {
+            headers[key] = [current, value];
+          } else if (Array.isArray(current)) {
+            current.push(value);
+          } else {
+            headers[key] = value;
+          }
+        }
+        debug("got proxy server response: %o %o", firstLine, headers);
+        cleanup();
+        resolve({
+          connect: {
+            statusCode,
+            statusText,
+            headers
+          },
+          buffered
+        });
+      }
+      socket.on("error", onerror);
+      socket.on("end", onend);
+      read();
+    });
+  }
+  exports.parseProxyResponse = parseProxyResponse;
+});
+
+// node_modules/https-proxy-agent/dist/index.js
+var require_dist2 = __commonJS(function(exports) {
+  var __createBinding = exports && exports.__createBinding || (Object.create ? function(o, m, k, k2) {
+    if (k2 === undefined)
+      k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() {
+        return m[k];
+      } };
+    }
+    Object.defineProperty(o, k2, desc);
+  } : function(o, m, k, k2) {
+    if (k2 === undefined)
+      k2 = k;
+    o[k2] = m[k];
+  });
+  var __setModuleDefault = exports && exports.__setModuleDefault || (Object.create ? function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+  } : function(o, v) {
+    o["default"] = v;
+  });
+  var __importStar = exports && exports.__importStar || function(mod) {
+    if (mod && mod.__esModule)
+      return mod;
+    var result = {};
+    if (mod != null) {
+      for (var k in mod)
+        if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k))
+          __createBinding(result, mod, k);
+    }
+    __setModuleDefault(result, mod);
+    return result;
+  };
+  var __importDefault = exports && exports.__importDefault || function(mod) {
+    return mod && mod.__esModule ? mod : { default: mod };
+  };
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.HttpsProxyAgent = undefined;
+  var net = __importStar(__require("net"));
+  var tls = __importStar(__require("tls"));
+  var assert_1 = __importDefault(__require("assert"));
+  var debug_1 = __importDefault(require_src());
+  var agent_base_1 = require_dist();
+  var url_1 = __require("url");
+  var parse_proxy_response_1 = require_parse_proxy_response();
+  var debug = (0, debug_1.default)("https-proxy-agent");
+  var setServernameFromNonIpHost = (options) => {
+    if (options.servername === undefined && options.host && !net.isIP(options.host)) {
+      return {
+        ...options,
+        servername: options.host
+      };
+    }
+    return options;
+  };
+
+  class HttpsProxyAgent extends agent_base_1.Agent {
+    constructor(proxy, opts) {
+      super(opts);
+      this.options = { path: undefined };
+      this.proxy = typeof proxy === "string" ? new url_1.URL(proxy) : proxy;
+      this.proxyHeaders = opts?.headers ?? {};
+      debug("Creating new HttpsProxyAgent instance: %o", this.proxy.href);
+      const host = (this.proxy.hostname || this.proxy.host).replace(/^\[|\]$/g, "");
+      const port = this.proxy.port ? parseInt(this.proxy.port, 10) : this.proxy.protocol === "https:" ? 443 : 80;
+      this.connectOpts = {
+        ALPNProtocols: ["http/1.1"],
+        ...opts ? omit(opts, "headers") : null,
+        host,
+        port
+      };
+    }
+    async connect(req, opts) {
+      const { proxy } = this;
+      if (!opts.host) {
+        throw new TypeError('No "host" provided');
+      }
+      let socket;
+      if (proxy.protocol === "https:") {
+        debug("Creating `tls.Socket`: %o", this.connectOpts);
+        socket = tls.connect(setServernameFromNonIpHost(this.connectOpts));
+      } else {
+        debug("Creating `net.Socket`: %o", this.connectOpts);
+        socket = net.connect(this.connectOpts);
+      }
+      const headers = typeof this.proxyHeaders === "function" ? this.proxyHeaders() : { ...this.proxyHeaders };
+      const host = net.isIPv6(opts.host) ? `[${opts.host}]` : opts.host;
+      let payload = `CONNECT ${host}:${opts.port} HTTP/1.1\r
+`;
+      if (proxy.username || proxy.password) {
+        const auth = `${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`;
+        headers["Proxy-Authorization"] = `Basic ${Buffer.from(auth).toString("base64")}`;
+      }
+      headers.Host = `${host}:${opts.port}`;
+      if (!headers["Proxy-Connection"]) {
+        headers["Proxy-Connection"] = this.keepAlive ? "Keep-Alive" : "close";
+      }
+      for (const name of Object.keys(headers)) {
+        payload += `${name}: ${headers[name]}\r
+`;
+      }
+      const proxyResponsePromise = (0, parse_proxy_response_1.parseProxyResponse)(socket);
+      socket.write(`${payload}\r
+`);
+      const { connect, buffered } = await proxyResponsePromise;
+      req.emit("proxyConnect", connect);
+      this.emit("proxyConnect", connect, req);
+      if (connect.statusCode === 200) {
+        req.once("socket", resume);
+        if (opts.secureEndpoint) {
+          debug("Upgrading socket connection to TLS");
+          return tls.connect({
+            ...omit(setServernameFromNonIpHost(opts), "host", "path", "port"),
+            socket
+          });
+        }
+        return socket;
+      }
+      socket.destroy();
+      const fakeSocket = new net.Socket({ writable: false });
+      fakeSocket.readable = true;
+      req.once("socket", (s) => {
+        debug("Replaying proxy buffer for failed request");
+        (0, assert_1.default)(s.listenerCount("data") > 0);
+        s.push(buffered);
+        s.push(null);
+      });
+      return fakeSocket;
+    }
+  }
+  HttpsProxyAgent.protocols = ["http", "https"];
+  exports.HttpsProxyAgent = HttpsProxyAgent;
+  function resume(socket) {
+    socket.resume();
+  }
+  function omit(obj, ...keys) {
+    const ret = {};
+    let key;
+    for (key in obj) {
+      if (!keys.includes(key)) {
+        ret[key] = obj[key];
+      }
+    }
+    return ret;
+  }
+});
+
+// node_modules/http-proxy-agent/dist/index.js
+var require_dist3 = __commonJS(function(exports) {
+  var __createBinding = exports && exports.__createBinding || (Object.create ? function(o, m, k, k2) {
+    if (k2 === undefined)
+      k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() {
+        return m[k];
+      } };
+    }
+    Object.defineProperty(o, k2, desc);
+  } : function(o, m, k, k2) {
+    if (k2 === undefined)
+      k2 = k;
+    o[k2] = m[k];
+  });
+  var __setModuleDefault = exports && exports.__setModuleDefault || (Object.create ? function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+  } : function(o, v) {
+    o["default"] = v;
+  });
+  var __importStar = exports && exports.__importStar || function(mod) {
+    if (mod && mod.__esModule)
+      return mod;
+    var result = {};
+    if (mod != null) {
+      for (var k in mod)
+        if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k))
+          __createBinding(result, mod, k);
+    }
+    __setModuleDefault(result, mod);
+    return result;
+  };
+  var __importDefault = exports && exports.__importDefault || function(mod) {
+    return mod && mod.__esModule ? mod : { default: mod };
+  };
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.HttpProxyAgent = undefined;
+  var net = __importStar(__require("net"));
+  var tls = __importStar(__require("tls"));
+  var debug_1 = __importDefault(require_src());
+  var events_1 = __require("events");
+  var agent_base_1 = require_dist();
+  var url_1 = __require("url");
+  var debug = (0, debug_1.default)("http-proxy-agent");
+
+  class HttpProxyAgent extends agent_base_1.Agent {
+    constructor(proxy, opts) {
+      super(opts);
+      this.proxy = typeof proxy === "string" ? new url_1.URL(proxy) : proxy;
+      this.proxyHeaders = opts?.headers ?? {};
+      debug("Creating new HttpProxyAgent instance: %o", this.proxy.href);
+      const host = (this.proxy.hostname || this.proxy.host).replace(/^\[|\]$/g, "");
+      const port = this.proxy.port ? parseInt(this.proxy.port, 10) : this.proxy.protocol === "https:" ? 443 : 80;
+      this.connectOpts = {
+        ...opts ? omit(opts, "headers") : null,
+        host,
+        port
+      };
+    }
+    addRequest(req, opts) {
+      req._header = null;
+      this.setRequestProps(req, opts);
+      super.addRequest(req, opts);
+    }
+    setRequestProps(req, opts) {
+      const { proxy } = this;
+      const protocol = opts.secureEndpoint ? "https:" : "http:";
+      const hostname = req.getHeader("host") || "localhost";
+      const base = `${protocol}//${hostname}`;
+      const url = new url_1.URL(req.path, base);
+      if (opts.port !== 80) {
+        url.port = String(opts.port);
+      }
+      req.path = String(url);
+      const headers = typeof this.proxyHeaders === "function" ? this.proxyHeaders() : { ...this.proxyHeaders };
+      if (proxy.username || proxy.password) {
+        const auth = `${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`;
+        headers["Proxy-Authorization"] = `Basic ${Buffer.from(auth).toString("base64")}`;
+      }
+      if (!headers["Proxy-Connection"]) {
+        headers["Proxy-Connection"] = this.keepAlive ? "Keep-Alive" : "close";
+      }
+      for (const name of Object.keys(headers)) {
+        const value = headers[name];
+        if (value) {
+          req.setHeader(name, value);
+        }
+      }
+    }
+    async connect(req, opts) {
+      req._header = null;
+      if (!req.path.includes("://")) {
+        this.setRequestProps(req, opts);
+      }
+      let first;
+      let endOfHeaders;
+      debug("Regenerating stored HTTP header string for request");
+      req._implicitHeader();
+      if (req.outputData && req.outputData.length > 0) {
+        debug("Patching connection write() output buffer with updated header");
+        first = req.outputData[0].data;
+        endOfHeaders = first.indexOf(`\r
+\r
+`) + 4;
+        req.outputData[0].data = req._header + first.substring(endOfHeaders);
+        debug("Output buffer: %o", req.outputData[0].data);
+      }
+      let socket;
+      if (this.proxy.protocol === "https:") {
+        debug("Creating `tls.Socket`: %o", this.connectOpts);
+        socket = tls.connect(this.connectOpts);
+      } else {
+        debug("Creating `net.Socket`: %o", this.connectOpts);
+        socket = net.connect(this.connectOpts);
+      }
+      await (0, events_1.once)(socket, "connect");
+      return socket;
+    }
+  }
+  HttpProxyAgent.protocols = ["http", "https"];
+  exports.HttpProxyAgent = HttpProxyAgent;
+  function omit(obj, ...keys) {
+    const ret = {};
+    let key;
+    for (key in obj) {
+      if (!keys.includes(key)) {
+        ret[key] = obj[key];
+      }
+    }
+    return ret;
+  }
+});
+
 // node_modules/@azure/core-tracing/dist/commonjs/state-cjs.js
 var require_state_cjs = __commonJS(function(exports) {
   Object.defineProperty(exports, "__esModule", { value: true });
@@ -22224,6 +22826,7 @@ var require_commonjs4 = __commonJS(function(exports) {
   Object.defineProperty(exports, "__esModule", { value: true });
   exports.EXPANSION_MAX_STEPS = exports.EXPANSION_MAX_REWRITES = exports.EXPANSION_MAX_DEPTH = exports.EXPANSION_MAX_LENGTH = exports.EXPANSION_MAX = undefined;
   exports.expand = expand;
+  exports.default = expand;
   var balanced_match_1 = require_commonjs3();
   var escSlash = "\x00SLASH" + Math.random().toFixed(16) + "\x00";
   var escOpen = "\x00OPEN" + Math.random().toFixed(16) + "\x00";
@@ -44968,7 +45571,7 @@ var require_headers2 = __commonJS(function(exports) {
     b4a.write(buf, encodeOct(opts.uid, 6), 108);
     b4a.write(buf, encodeOct(opts.gid, 6), 116);
     encodeSize(opts.size, buf, 124);
-    b4a.write(buf, encodeOct(opts.mtime.getTime() / 1000 | 0, 11), 136);
+    encodeSize(Math.floor(opts.mtime.getTime() / 1000) || 0, buf, 136);
     buf[156] = ZERO_OFFSET + toTypeflag(opts.type);
     if (opts.linkname)
       b4a.write(buf, opts.linkname, 157);
@@ -45125,14 +45728,14 @@ var require_headers2 = __commonJS(function(exports) {
     return ZEROS.slice(0, n - val.length) + val + " ";
   }
   function encodeSizeBin(num, buf, off) {
-    buf[off] = 128;
+    buf[off] = num < 0 ? 255 : 128;
     for (let i = 11;i > 0; i--) {
       buf[off + i] = num & 255;
       num = Math.floor(num / 256);
     }
   }
   function encodeSize(num, buf, off) {
-    if (num.toString(8).length > 11) {
+    if (num < 0 || num.toString(8).length > 11) {
       encodeSizeBin(num, buf, off);
     } else {
       b4a.write(buf, encodeOct(num, 11), off);
@@ -45160,7 +45763,7 @@ var require_headers2 = __commonJS(function(exports) {
     for (i = 0;i < l; i++) {
       sum += tuple[i] * Math.pow(256, i);
     }
-    return positive ? sum : -1 * sum;
+    return positive ? sum : -(sum + 1);
   }
   function decodeOct(val, offset, length) {
     val = val.subarray(offset, offset + length);
@@ -45251,6 +45854,7 @@ var require_extract = __commonJS(function(exports, module) {
       this.header = header;
       this.offset = offset;
       this._parent = self2;
+      this.on("error", noop);
     }
     _read(cb) {
       if (this.header.size === 0) {
@@ -45290,6 +45894,7 @@ var require_extract = __commonJS(function(exports, module) {
       this._longHeader = false;
       this._callback = noop;
       this._locked = false;
+      this._updating = false;
       this._finished = false;
       this._pax = null;
       this._paxGlobal = null;
@@ -45378,10 +45983,10 @@ var require_extract = __commonJS(function(exports, module) {
           this._gnuLongLinkPath = headers.decodeLongPath(buf, this._filenameEncoding);
           break;
         case "pax-global-header":
-          this._paxGlobal = headers.decodePax(buf);
+          this._paxGlobal = validatePax(headers.decodePax(buf));
           break;
         case "pax-header":
-          this._pax = this._paxGlobal === null ? headers.decodePax(buf) : Object.assign({}, this._paxGlobal, headers.decodePax(buf));
+          this._pax = this._paxGlobal === null ? validatePax(headers.decodePax(buf)) : Object.assign({}, this._paxGlobal, validatePax(headers.decodePax(buf)));
           break;
       }
     }
@@ -45415,11 +46020,20 @@ var require_extract = __commonJS(function(exports, module) {
       return new Source(this, this._header, this._offset);
     }
     _update() {
+      if (this._updating)
+        return;
+      this._updating = true;
+      const done = this._consume();
+      this._updating = false;
+      if (done)
+        this._continueWrite(null);
+    }
+    _consume() {
       while (this._buffer.buffered > 0 && !this.destroying) {
         if (this._missing > 0) {
           if (this._stream !== null) {
             if (this._consumeStream() === false)
-              return;
+              return false;
             continue;
           }
           if (this._longHeader === true) {
@@ -45437,9 +46051,9 @@ var require_extract = __commonJS(function(exports, module) {
         if (this._buffer.buffered < 512)
           break;
         if (this._stream !== null || this._consumeHeader() === false)
-          return;
+          return false;
       }
-      this._continueWrite(null);
+      return true;
     }
     _continueWrite(err) {
       const cb = this._callback;
@@ -45553,6 +46167,14 @@ var require_extract = __commonJS(function(exports, module) {
     return new Extract(opts);
   };
   function noop() {}
+  function validatePax(pax) {
+    if (hasNull(pax.path) || hasNull(pax.linkpath))
+      throw new Error("Invalid tar header: pax path contains a null byte.");
+    return pax;
+  }
+  function hasNull(str) {
+    return typeof str === "string" && str.indexOf("\x00") !== -1;
+  }
   function overflow(size) {
     size &= 511;
     return size && 512 - size;
@@ -45630,7 +46252,7 @@ var require_pack = __commonJS(function(exports, module) {
       if (!this._isLinkname) {
         this._pack._encode(this.header);
       }
-      if (this._isVoid) {
+      if (this._isVoid && !this._isLinkname) {
         this._finish();
         this._continuePack(null);
       }
@@ -45917,7 +46539,7 @@ var require_tar = __commonJS(function(exports, module) {
 });
 
 // node_modules/buffer-crc32/dist/index.cjs
-var require_dist = __commonJS(function(exports, module) {
+var require_dist4 = __commonJS(function(exports, module) {
   function getDefaultExportFromCjs(x) {
     return x && x.__esModule && Object.prototype.hasOwnProperty.call(x, "default") ? x["default"] : x;
   }
@@ -46225,7 +46847,7 @@ var require_dist = __commonJS(function(exports, module) {
 var require_json = __commonJS(function(exports, module) {
   var inherits = __require("util").inherits;
   var Transform = require_ours().Transform;
-  var crc32 = require_dist();
+  var crc32 = require_dist4();
   var util = require_archiver_utils();
   var Json = function(options) {
     if (!(this instanceof Json)) {
@@ -48401,16 +49023,121 @@ var require_util_inspect = __commonJS(function(exports, module) {
   module.exports = __require("util").inspect;
 });
 
+// node_modules/object-inspect/stringWidthRanges.js
+var require_stringWidthRanges = __commonJS(function(exports, module) {
+  var $join = Array.prototype.join;
+  module.exports = $join.call([
+    "00.v,02n.w,0gw.33,07n.6,07b.18,01.0,01.1,01.1,01.0,01k.5,0a.a,01.0,01a.k,0g.0,02t.7,01.5,02.1,01.3,",
+    "0x.0,01.0,0u.q,02j.a,01m.8,09.0,0o.3,01.8,01.2,01.4,017.2,01g.1,05.8,016.1k,01j.0,01.0,04.7,04.0,",
+    "03.6,0a.1,0t.0,01m.0,04.3,08.0,0k.1,0q.0,02.1,01l.0,04.1,04.1,02.2,03.0,0u.1,03.0,0b.1,01l.0,04.4,",
+    "01.1,04.0,0k.1,0m.5,01.0,01m.0,02.0,01.3,08.0,07.1,0b.1,0u.0,01p.0,0c.0,01e.0,03.0,01j.0,01.2,05.2,",
+    "01.3,07.1,0b.1,0t.0,01m.0,02.0,06.0,05.1,0k.1,0s.1,01l.1,04.3,08.0,0k.1,0t.0,020.0,07.2,01.0,02i.0,",
+    "02.6,0c.7,02q.0,02.8,0b.6,021.1,0r.0,01.0,01.0,01j.d,01.4,01.1,05.a,01.z,09.0,02u.3,01.5,01.1,02.1,",
+    "0p.1,04.2,0g.3,0d.0,02.1,06.0,0f.0,22q.2n,0e5.2,0qa.2,0t.1,0u.1,0u.1,01s.1,01.6,08.0,02.a,09.0,",
+    "019.4,039.1,0y.0,03a.2,04.1,09.0,06.2,063.1,02.0,01m.0,01.6,01.0,01.0,02.7,06.9,02.0,01c.19,02.b,",
+    "0k.3,01c.0,01.4,01.0,05.0,014.8,0c.1,0w.3,02.1,01.2,01k.0,01.1,03.0,01.2,01m.7,02.1,048.2,01.c,01.6,",
+    "04.0,06.0,03.1,05i.1r,0ej.4,0q.4,01d.4,01.9,02o.w,2fd.1,2d.1,25a.3,23.0,22.0,2eh.1,2l.1,2q.7,2g.b,",
+    "217.0,2a.5,23.0,2d.0,28.1,2h.1,25.1,28.0,25.0,2l.0,27.1,21.0,24.0,22.0,27.0,24.1,2s.0,2z.0,21.0,",
+    "24.2,21.0,21p.2,2o.0,2e.0,2nv.1,21f.0,24.0,0bd.2,03x.0,02o.v,23k.p,21.2g,2c.5x,2q.26,22.2d,22.2u,",
+    "25.16,21.2l,21.2d,29.1b,21.13,28.mkc,23.1i,0bs.3,01.9,0w.1,028.1,07k.0,03.0,04.0,0p.1,05.0,047.1,",
+    "0q.h,0d.0,012.7,0p.a,2e.s,03.2,01c.0,02.3,02.1,013.0,01v.5,02.1,02.1,0c.0,08.0,01b.0,01f.0,01.2,",
+    "02.1,05.1,01.0,016.1,08.0,06m.0,02.0,04.0,2i.8mb,26l8.e7,0u.0,0kh.f,20.9,06.f,20.y,21.i,21.3,043.0,",
+    "21.2n,23j.6,0i.2,0e9.0,06a.0,045.4,01ae.2,01.1,05.3,014.2,04.0,04l.1,0fx.3,01t.4,08t.1,025.5,01y.a,",
+    "01d.3,03f.0,01i.e,015.0,02.1,0a.2,01d.3,02.1,02.0,04.0,0a.0,01e.2,010.4,01.7,01q.0,0c.1,01g.8,0a.3,",
+    "02.0,02n.2,02.0,01.1,06.0,02.0,04d.0,03.7,0l.1,01l.1,03.0,011.6,03.4,01y.5,0d.0,01.0,01.0,0e.1,",
+    "02d.7,02.2,01.0,0n.0,02c.5,01.0,04.1,01.1,06m.3,06.1,01.1,0r.1,02d.7,02.0,01.1,02y.0,01.0,02.5,01.0,",
+    "02t.0,01.0,02.3,01.4,077.8,01.1,074.1,01.0,04.0,040.3,02.1,04.0,0w.9,014.5,02.3,08.0,09.5,02.2,",
+    "01a.c,01.1,05i.0,01.2,01.0,05l.6,01.5,01.0,02a.l,02.6,01.1,01.1,03e.5,03.0,01.1,01.6,01.0,020.1,",
+    "03.0,01.0,09n.1,0b.1,01g.4,05.0,01.0,0n.0,0445.g,06.e,08ug.b,03.2,01xc.4,01n.6,0t4.0,01r.3,225.4,",
+    "2b.6,29.5p1,215.v,22p.36,26pp.3,21.6,21.1,21.82,2f.0,2t.2,22.0,2e.3,28.az,01wh.1,01.3,03mk.19,02.m,",
+    "2ev.1,30.4,02.2,09.f,02.6,0u.3,2d.1,30.3,03l.2,257.2e,29.m,01ah.1i,04.1d,08.0,0e.0,0m.4,01.e,011s.6,",
+    "01.g,02.6,01.1,01.4,02s.0,04g.6,0af.0,01p.3,0e4.3,072.1,06r.0,02.0,07.1,05.0,0d6.6,031.6,21bt.0,",
+    "25m.0,25a.0,22.9,223.s,2d.17,24.8,27.1,2e.5,24a.w,2c.8,21.1x,21.l,2c.16,24.4,2c.g,23.0,23.1y,21.0,",
+    "21.56,22.1q,2d.3,21.n,2i.0,2q.1,2d.0,22e.2c,21c.1x,26.0,23.2,22.3,23.3,2b.1,27.8,26b.b,24.0,27v.1a,",
+    "21.9,21.54,234.c,23.a,23.1k,21.0,24.f,22.b,24.9,2zr.1ekd,22.1ekd,0e1oj.0,0u.2n,03k.6n"
+  ], "");
+});
+
+// node_modules/object-inspect/stringWidth.js
+var require_stringWidth = __commonJS(function(exports, module) {
+  var $charCodeAt = String.prototype.charCodeAt;
+  var $indexOf = String.prototype.indexOf;
+  var $normalize = String.prototype.normalize;
+  var $slice = String.prototype.slice;
+  var $split = String.prototype.split;
+  var $floor = Math.floor;
+  var $parseInt = parseInt;
+  var ranges = require_stringWidthRanges();
+  var starts = [];
+  var ends = [];
+  var widths = [];
+  var tokens = $split.call(ranges, ",");
+  var previousEnd = -1;
+  for (t = 0;t < tokens.length; t++) {
+    dot = $indexOf.call(tokens[t], ".");
+    starts[t] = previousEnd + 1 + $parseInt($slice.call(tokens[t], 1, dot), 36);
+    previousEnd = starts[t] + $parseInt($slice.call(tokens[t], dot + 1), 36);
+    ends[t] = previousEnd;
+    widths[t] = Number($slice.call(tokens[t], 0, 1));
+  }
+  var dot;
+  var t;
+  function codePointWidth(code) {
+    var low = 0;
+    var high = starts.length - 1;
+    while (low <= high) {
+      var mid = $floor((low + high) / 2);
+      if (code < starts[mid]) {
+        high = mid - 1;
+      } else if (code > ends[mid]) {
+        low = mid + 1;
+      } else {
+        return widths[mid];
+      }
+    }
+    return 1;
+  }
+  function unicodeWidth(str) {
+    var width = 0;
+    for (var i = 0;i < str.length; i++) {
+      var code = $charCodeAt.call(str, i);
+      if (code >= 55296 && code <= 56319 && i + 1 < str.length) {
+        var next = $charCodeAt.call(str, i + 1);
+        if (next >= 56320 && next <= 57343) {
+          code = (code - 55296) * 1024 + (next - 56320) + 65536;
+          i += 1;
+        }
+      }
+      width += codePointWidth(code);
+    }
+    return width;
+  }
+  module.exports = function getStringWidth(str) {
+    var width = 0;
+    for (var i = 0;i < str.length; i++) {
+      var code = $charCodeAt.call(str, i);
+      if (code >= 127) {
+        var rest = $slice.call(str, i);
+        return width + unicodeWidth($normalize ? $normalize.call(rest, "NFC") : rest);
+      }
+      width += code >= 32 ? 1 : 0;
+    }
+    return width;
+  };
+});
+
 // node_modules/object-inspect/index.js
 var require_object_inspect = __commonJS(function(exports, module) {
   var hasMap = typeof Map === "function" && Map.prototype;
   var mapSizeDescriptor = Object.getOwnPropertyDescriptor && hasMap ? Object.getOwnPropertyDescriptor(Map.prototype, "size") : null;
   var mapSize = hasMap && mapSizeDescriptor && typeof mapSizeDescriptor.get === "function" ? mapSizeDescriptor.get : null;
   var mapForEach = hasMap && Map.prototype.forEach;
+  var mapEntries = hasMap && Map.prototype.entries;
   var hasSet = typeof Set === "function" && Set.prototype;
   var setSizeDescriptor = Object.getOwnPropertyDescriptor && hasSet ? Object.getOwnPropertyDescriptor(Set.prototype, "size") : null;
   var setSize = hasSet && setSizeDescriptor && typeof setSizeDescriptor.get === "function" ? setSizeDescriptor.get : null;
   var setForEach = hasSet && Set.prototype.forEach;
+  var setValues = hasSet && Set.prototype.values;
   var hasWeakMap = typeof WeakMap === "function" && WeakMap.prototype;
   var weakMapHas = hasWeakMap ? WeakMap.prototype.has : null;
   var hasWeakSet = typeof WeakSet === "function" && WeakSet.prototype;
@@ -48430,15 +49157,50 @@ var require_object_inspect = __commonJS(function(exports, module) {
   var $join = Array.prototype.join;
   var $arrSlice = Array.prototype.slice;
   var $floor = Math.floor;
+  var $max = Math.max;
+  var $min = Math.min;
+  var $round = Math.round;
+  var $sqrt = Math.sqrt;
   var bigIntValueOf = typeof BigInt === "function" ? BigInt.prototype.valueOf : null;
   var gOPS = Object.getOwnPropertySymbols;
   var symToString = typeof Symbol === "function" && typeof Symbol.iterator === "symbol" ? Symbol.prototype.toString : null;
   var hasShammedSymbols = typeof Symbol === "function" && typeof Symbol.iterator === "object";
-  var toStringTag = typeof Symbol === "function" && Symbol.toStringTag && (typeof Symbol.toStringTag === hasShammedSymbols ? "object" : "symbol") ? Symbol.toStringTag : null;
+  var toStringTag = typeof Symbol === "function" && Symbol.toStringTag && (hasShammedSymbols ? typeof Symbol.toStringTag === "object" : typeof Symbol.toStringTag === "symbol") ? Symbol.toStringTag : null;
   var isEnumerable = Object.prototype.propertyIsEnumerable;
   var gPO = (typeof Reflect === "function" ? Reflect.getPrototypeOf : Object.getPrototypeOf) || ([].__proto__ === Array.prototype ? function(O) {
     return O.__proto__;
   } : null);
+  var mapIteratorNext = mapEntries && gPO ? gPO(mapEntries.call(new Map)).next : null;
+  var setIteratorNext = setValues && gPO ? gPO(setValues.call(new Set)).next : null;
+  var typedArrayProto = typeof Uint8Array === "function" && gPO ? gPO(Uint8Array.prototype) : null;
+  var typedArrayTag = typedArrayProto && toStringTag ? getterOf(typedArrayProto, toStringTag) : null;
+  var typedArrayLength = typedArrayProto ? getterOf(typedArrayProto, "length") : null;
+  var typedArrayToString = /^\[object (?:Int8|Uint8|Uint8Clamped|Int16|Uint16|Int32|Uint32|Float16|Float32|Float64|BigInt64|BigUint64)Array\]$/;
+  var typedArrayLengths = { __proto__: null };
+  if (!typedArrayLength) {
+    TypedArrays = [
+      typeof Int8Array === "function" && Int8Array,
+      typeof Uint8Array === "function" && Uint8Array,
+      typeof Uint8ClampedArray === "function" && Uint8ClampedArray,
+      typeof Int16Array === "function" && Int16Array,
+      typeof Uint16Array === "function" && Uint16Array,
+      typeof Int32Array === "function" && Int32Array,
+      typeof Uint32Array === "function" && Uint32Array,
+      typeof Float32Array === "function" && Float32Array,
+      typeof Float64Array === "function" && Float64Array
+    ];
+    for (ta = 0;ta < TypedArrays.length; ta++) {
+      TypedArray = TypedArrays[ta];
+      lengthGetter = TypedArray && getterOf(TypedArray.prototype, "length");
+      if (lengthGetter) {
+        typedArrayLengths[toStr(new TypedArray(0))] = lengthGetter;
+      }
+    }
+  }
+  var TypedArrays;
+  var TypedArray;
+  var lengthGetter;
+  var ta;
   function addNumericSeparator(num, str) {
     if (num === Infinity || num === -Infinity || num !== num || num && num > -1000 && num < 1000 || $test.call(/e/, str)) {
       return str;
@@ -48455,6 +49217,7 @@ var require_object_inspect = __commonJS(function(exports, module) {
     return $replace.call(str, sepRegex, "$&_");
   }
   var utilInspect = require_util_inspect();
+  var getStringWidth = require_stringWidth();
   var inspectCustom = utilInspect.custom;
   var inspectSymbol = isSymbol(inspectCustom) ? inspectCustom : null;
   var quotes = {
@@ -48467,14 +49230,18 @@ var require_object_inspect = __commonJS(function(exports, module) {
     double: /(["\\])/g,
     single: /(['\\])/g
   };
-  module.exports = function inspect_(obj, options, depth, seen) {
+  module.exports = function inspect_(obj, options, depth, seen, breakState) {
     var opts = options || {};
     if (has(opts, "quoteStyle") && !has(quotes, opts.quoteStyle)) {
       throw new TypeError('option "quoteStyle" must be "single" or "double"');
     }
     if (has(opts, "maxStringLength") && (typeof opts.maxStringLength === "number" ? opts.maxStringLength < 0 && opts.maxStringLength !== Infinity : opts.maxStringLength !== null)) {
-      throw new TypeError('option "maxStringLength", if provided, must be a positive integer, Infinity, or `null`');
+      throw new TypeError('option "maxStringLength", if provided, must be a non-negative integer, Infinity, or `null`');
     }
+    if (has(opts, "maxCollectionLength") && opts.maxCollectionLength !== null && opts.maxCollectionLength !== Infinity && !(typeof opts.maxCollectionLength === "number" && opts.maxCollectionLength >= 0 && $floor(opts.maxCollectionLength) === opts.maxCollectionLength)) {
+      throw new TypeError('option "maxCollectionLength", if provided, must be a non-negative integer, Infinity, or `null`');
+    }
+    var maxCollectionLength = typeof opts.maxCollectionLength === "number" ? opts.maxCollectionLength : Infinity;
     var customInspect = has(opts, "customInspect") ? opts.customInspect : true;
     if (typeof customInspect !== "boolean" && customInspect !== "symbol") {
       throw new TypeError("option \"customInspect\", if provided, must be `true`, `false`, or `'symbol'`");
@@ -48486,6 +49253,13 @@ var require_object_inspect = __commonJS(function(exports, module) {
       throw new TypeError('option "numericSeparator", if provided, must be `true` or `false`');
     }
     var numericSeparator = opts.numericSeparator;
+    if (has(opts, "multilineStrings") && typeof opts.multilineStrings !== "boolean") {
+      throw new TypeError('option "multilineStrings", if provided, must be `true` or `false`');
+    }
+    var hasBreakLength = has(opts, "breakLength");
+    if (hasBreakLength && opts.breakLength !== Infinity && (typeof opts.breakLength !== "number" || opts.breakLength < 0 || parseInt(opts.breakLength, 10) !== opts.breakLength)) {
+      throw new TypeError('option "breakLength", if provided, must be a non-negative integer or `Infinity`');
+    }
     if (typeof obj === "undefined") {
       return "undefined";
     }
@@ -48516,31 +49290,60 @@ var require_object_inspect = __commonJS(function(exports, module) {
     if (depth >= maxDepth && maxDepth > 0 && typeof obj === "object") {
       return isArray(obj) ? "[Array]" : "[Object]";
     }
-    var indent = getIndent(opts, depth);
+    var indent = getIndent(hasBreakLength && (typeof opts.indent === "undefined" || opts.indent === null) ? { indent: 2 } : opts, depth);
+    var layout = hasBreakLength ? {
+      breakLength: opts.breakLength,
+      depth,
+      indent,
+      maxCollectionLength,
+      state: breakState || { currentDepth: depth }
+    } : null;
     if (typeof seen === "undefined") {
       seen = [];
     } else if (indexOf(seen, obj) >= 0) {
       return "[Circular]";
     }
     function inspect(value, from, noIndent) {
+      var nextSeen = seen;
       if (from) {
-        seen = $arrSlice.call(seen);
-        seen.push(from);
+        nextSeen = $arrSlice.call(seen);
+        nextSeen.push(from);
       }
-      if (noIndent) {
+      if (noIndent && !layout) {
         var newOpts = {
           depth: opts.depth
         };
         if (has(opts, "quoteStyle")) {
           newOpts.quoteStyle = opts.quoteStyle;
         }
-        return inspect_(value, newOpts, depth + 1, seen);
+        if (has(opts, "maxCollectionLength")) {
+          newOpts.maxCollectionLength = opts.maxCollectionLength;
+        }
+        return inspect_(value, newOpts, depth + 1, nextSeen);
       }
-      return inspect_(value, opts, depth + 1, seen);
+      return inspect_(value, opts, depth + 1, nextSeen, layout ? layout.state : breakState);
+    }
+    function enter() {
+      if (layout) {
+        var previousDepth = layout.state.currentDepth;
+        layout.state.currentDepth = depth;
+        return previousDepth;
+      }
+      return null;
+    }
+    function leaveIfEmpty(entries, previousDepth) {
+      if (layout && entries.length === 0) {
+        layout.state.currentDepth = previousDepth;
+      }
     }
     if (typeof obj === "function" && !isRegExp(obj)) {
       var name = nameOf(obj);
+      var fnDepth = enter();
       var keys = arrObjKeys(obj, inspect);
+      leaveIfEmpty(keys, fnDepth);
+      if (layout && keys.length > 0) {
+        return breakLines(keys, bracesOf("{", "}", "[Function" + (name ? ": " + name : " (anonymous)") + "]", " "), layout);
+      }
       return "[Function" + (name ? ": " + name : " (anonymous)") + "]" + (keys.length > 0 ? " { " + $join.call(keys, ", ") + " }" : "");
     }
     if (isSymbol(obj)) {
@@ -48564,19 +49367,28 @@ var require_object_inspect = __commonJS(function(exports, module) {
       if (obj.length === 0) {
         return "[]";
       }
-      var xs = arrObjKeys(obj, inspect);
+      enter();
+      var xs = arrObjKeys(obj, inspect, maxCollectionLength);
+      if (layout) {
+        return breakLines(xs, bracesOf("[", "]", "", " "), layout, obj);
+      }
       if (indent && !singleLineValues(xs)) {
         return "[" + indentedJoin(xs, indent) + "]";
       }
       return "[ " + $join.call(xs, ", ") + " ]";
     }
     if (isError(obj)) {
+      var errorDepth = enter();
       var parts = arrObjKeys(obj, inspect);
       if (!("cause" in Error.prototype) && "cause" in obj && !isEnumerable.call(obj, "cause")) {
-        return "{ [" + String(obj) + "] " + $join.call($concat.call("[cause]: " + inspect(obj.cause), parts), ", ") + " }";
+        parts = $concat.call(["[cause]: " + inspect(obj.cause)], parts);
       }
+      leaveIfEmpty(parts, errorDepth);
       if (parts.length === 0) {
         return "[" + String(obj) + "]";
+      }
+      if (layout) {
+        return breakLines(parts, bracesOf("{ [" + String(obj) + "]", "}", "", " "), layout);
       }
       return "{ [" + String(obj) + "] " + $join.call(parts, ", ") + " }";
     }
@@ -48589,21 +49401,55 @@ var require_object_inspect = __commonJS(function(exports, module) {
     }
     if (isMap(obj)) {
       var mapParts = [];
-      if (mapForEach) {
+      var mapDepth = enter();
+      if (mapIteratorNext && maxCollectionLength < mapSize.call(obj)) {
+        var mapIterator = mapEntries.call(obj);
+        var mapStep;
+        while (mapParts.length < maxCollectionLength && !(mapStep = mapIteratorNext.call(mapIterator)).done) {
+          mapParts.push(inspect(mapStep.value[0], obj, true) + " => " + inspect(mapStep.value[1], obj));
+        }
+      } else if (mapForEach) {
         mapForEach.call(obj, function(value, key) {
-          mapParts.push(inspect(key, obj, true) + " => " + inspect(value, obj));
+          if (mapParts.length < maxCollectionLength) {
+            mapParts.push(inspect(key, obj, true) + " => " + inspect(value, obj));
+          }
         });
       }
-      return collectionOf("Map", mapSize.call(obj), mapParts, indent);
+      var mapLength = mapSize.call(obj);
+      if (maxCollectionLength !== Infinity && mapLength > mapParts.length) {
+        mapParts.push(moreItems(mapLength - mapParts.length));
+      }
+      leaveIfEmpty(mapParts, mapDepth);
+      if (layout) {
+        return breakLines(mapParts, bracesOf("Map (" + mapLength + ") {", "}", "", ""), layout);
+      }
+      return collectionOf("Map", mapLength, mapParts, indent);
     }
     if (isSet(obj)) {
       var setParts = [];
-      if (setForEach) {
+      var setDepth = enter();
+      if (setIteratorNext && maxCollectionLength < setSize.call(obj)) {
+        var setIterator = setValues.call(obj);
+        var setStep;
+        while (setParts.length < maxCollectionLength && !(setStep = setIteratorNext.call(setIterator)).done) {
+          setParts.push(inspect(setStep.value, obj));
+        }
+      } else if (setForEach) {
         setForEach.call(obj, function(value) {
-          setParts.push(inspect(value, obj));
+          if (setParts.length < maxCollectionLength) {
+            setParts.push(inspect(value, obj));
+          }
         });
       }
-      return collectionOf("Set", setSize.call(obj), setParts, indent);
+      var setLength = setSize.call(obj);
+      if (maxCollectionLength !== Infinity && setLength > setParts.length) {
+        setParts.push(moreItems(setLength - setParts.length));
+      }
+      leaveIfEmpty(setParts, setDepth);
+      if (layout) {
+        return breakLines(setParts, bracesOf("Set (" + setLength + ") {", "}", "", ""), layout);
+      }
+      return collectionOf("Set", setLength, setParts, indent);
     }
     if (isWeakMap(obj)) {
       return weakCollectionOf("WeakMap");
@@ -48633,14 +49479,19 @@ var require_object_inspect = __commonJS(function(exports, module) {
       return "{ [object globalThis] }";
     }
     if (!isDate(obj) && !isRegExp(obj)) {
-      var ys = arrObjKeys(obj, inspect);
+      var objectDepth = enter();
+      var ys = arrObjKeys(obj, inspect, maxCollectionLength);
+      leaveIfEmpty(ys, objectDepth);
       var isPlainObject = gPO ? gPO(obj) === Object.prototype : obj instanceof Object || obj.constructor === Object;
-      var protoTag = obj instanceof Object ? "" : "null prototype";
+      var protoTag = (gPO ? gPO(obj) === null : !(obj instanceof Object)) ? "null prototype" : "";
       var stringTag = !isPlainObject && toStringTag && Object(obj) === obj && toStringTag in obj ? $slice.call(toStr(obj), 8, -1) : protoTag ? "Object" : "";
       var constructorTag = isPlainObject || typeof obj.constructor !== "function" ? "" : obj.constructor.name ? obj.constructor.name + " " : "";
       var tag = constructorTag + (stringTag || protoTag ? "[" + $join.call($concat.call([], stringTag || [], protoTag || []), ": ") + "] " : "");
       if (ys.length === 0) {
         return tag + "{}";
+      }
+      if (layout) {
+        return breakLines(ys, bracesOf(tag + "{", "}", "", " "), layout);
       }
       if (indent) {
         return tag + "{" + indentedJoin(ys, indent) + "}";
@@ -48715,6 +49566,26 @@ var require_object_inspect = __commonJS(function(exports, module) {
   }
   function toStr(obj) {
     return objectToString.call(obj);
+  }
+  function isTypedArray(obj) {
+    if (typedArrayTag) {
+      return !!typedArrayTag.call(obj);
+    }
+    return !toStringTag && $test.call(typedArrayToString, toStr(obj));
+  }
+  function getTypedArrayLength(obj) {
+    if (typedArrayLength) {
+      return typedArrayLength.call(obj);
+    }
+    var getter = typedArrayLengths[toStr(obj)];
+    return getter ? getter.call(obj) : obj.length;
+  }
+  function getterOf(obj, key) {
+    var descriptor = Object.getOwnPropertyDescriptor ? Object.getOwnPropertyDescriptor(obj, key) : null;
+    return descriptor && typeof descriptor.get === "function" ? descriptor.get : null;
+  }
+  function moreItems(count) {
+    return "... " + count + " more item" + (count > 1 ? "s" : "");
   }
   function nameOf(f) {
     if (f.name) {
@@ -48824,7 +49695,7 @@ var require_object_inspect = __commonJS(function(exports, module) {
     }
     var quoteRE = quoteREs[opts.quoteStyle || "single"];
     quoteRE.lastIndex = 0;
-    var s = $replace.call($replace.call(str, quoteRE, "\\$1"), /[\x00-\x1f]/g, lowbyte);
+    var s = $replace.call($replace.call(str, quoteRE, "\\$1"), opts.multilineStrings ? /[\x00-\x09\x0b-\x1f]/g : /[\x00-\x1f]/g, lowbyte);
     return wrapQuotes(s, "single", opts);
   }
   function lowbyte(c) {
@@ -48850,6 +49721,107 @@ var require_object_inspect = __commonJS(function(exports, module) {
   function collectionOf(type, size, entries, indent) {
     var joinedEntries = indent ? indentedJoin(entries, indent) : $join.call(entries, ", ");
     return type + " (" + size + ") {" + joinedEntries + "}";
+  }
+  function isBelowBreakLength(entries, start, breakLength) {
+    if (breakLength === Infinity) {
+      return singleLineValues(entries);
+    }
+    var totalLength = entries.length + start;
+    if (totalLength + entries.length > breakLength) {
+      return false;
+    }
+    for (var i = 0;i < entries.length; i++) {
+      totalLength += entries[i].length;
+      if (totalLength > breakLength) {
+        return false;
+      }
+    }
+    return true;
+  }
+  function padTo(str, width, atStart) {
+    var fill = width > str.length ? $join.call(Array(width - str.length + 1), " ") : "";
+    return atStart ? fill + str : str + fill;
+  }
+  function groupArrayElements(entries, layout, value) {
+    var separatorSpace = 2;
+    var totalLength = 0;
+    var maxLength = 0;
+    var outputLength = entries.length;
+    if (layout.maxCollectionLength < entries.length) {
+      outputLength -= 1;
+    }
+    var dataLen = [];
+    for (var i = 0;i < outputLength; i++) {
+      dataLen[i] = getStringWidth(entries[i]);
+      totalLength += dataLen[i] + separatorSpace;
+      if (maxLength < dataLen[i]) {
+        maxLength = dataLen[i];
+      }
+    }
+    var actualMax = maxLength + separatorSpace;
+    var indentationLvl = layout.indent.prev.length;
+    if (actualMax * 3 + indentationLvl >= layout.breakLength || totalLength / actualMax <= 5 && maxLength > 6) {
+      return entries;
+    }
+    var averageBias = $sqrt(actualMax - totalLength / entries.length);
+    var biasedMax = $max(actualMax - 3 - averageBias, 1);
+    var columns = $min($round($sqrt(2.5 * biasedMax * outputLength) / biasedMax), $floor((layout.breakLength - indentationLvl) / actualMax), 12, 15);
+    if (columns <= 1) {
+      return entries;
+    }
+    var maxLineLength = [];
+    for (var c = 0;c < columns; c++) {
+      var lineMaxLength = 0;
+      for (var j = c;j < entries.length; j += columns) {
+        if (dataLen[j] > lineMaxLength) {
+          lineMaxLength = dataLen[j];
+        }
+      }
+      maxLineLength[c] = lineMaxLength + separatorSpace;
+    }
+    var numeric = true;
+    for (var k = 0;k < entries.length && numeric; k++) {
+      numeric = typeof value[k] === "number" || typeof value[k] === "bigint";
+    }
+    var grouped = [];
+    for (var row = 0;row < outputLength; row += columns) {
+      var max = $min(row + columns, outputLength);
+      var str = "";
+      var col = row;
+      for (;col < max - 1; col++) {
+        str += padTo(entries[col] + ", ", maxLineLength[col - row] + (entries[col].length - dataLen[col]), numeric);
+      }
+      var lastPadding = maxLineLength[col - row] + (entries[col].length - dataLen[col]) - separatorSpace;
+      str += numeric ? padTo(entries[col], lastPadding, true) : entries[col];
+      grouped.push(str);
+    }
+    if (outputLength < entries.length) {
+      grouped.push(entries[outputLength]);
+    }
+    return grouped;
+  }
+  function bracesOf(opening, closing, base, padding) {
+    return [
+      opening,
+      closing,
+      base,
+      padding
+    ];
+  }
+  function breakLines(entries, braces, layout, arrayValue) {
+    var output = arrayValue && entries.length > 6 ? groupArrayElements(entries, layout, arrayValue) : entries;
+    var base = braces[2] ? braces[2] + " " : "";
+    if (layout.state.currentDepth - layout.depth < 3 && output.length === entries.length) {
+      var start = output.length + layout.indent.prev.length + braces[0].length + braces[2].length + 10;
+      if (isBelowBreakLength(output, start, layout.breakLength)) {
+        var joined = $join.call(output, ", ");
+        if (indexOf(joined, `
+`) < 0) {
+          return base + braces[0] + braces[3] + joined + braces[3] + braces[1];
+        }
+      }
+    }
+    return base + braces[0] + indentedJoin(output, layout.indent) + braces[1];
   }
   function singleLineValues(xs) {
     for (var i = 0;i < xs.length; i++) {
@@ -48883,14 +49855,27 @@ var require_object_inspect = __commonJS(function(exports, module) {
     return lineJoiner + $join.call(xs, "," + lineJoiner) + `
 ` + indent.prev;
   }
-  function arrObjKeys(obj, inspect) {
+  function arrObjKeys(obj, inspect, maxLength) {
     var isArr = isArray(obj);
+    var limit = typeof maxLength === "number" ? maxLength : Infinity;
+    var typedLength = !isArr && limit !== Infinity && isTypedArray(obj) ? getTypedArrayLength(obj) : null;
+    if (typeof typedLength !== "number" || typedLength <= limit) {
+      typedLength = null;
+    }
     var xs = [];
     if (isArr) {
-      xs.length = obj.length;
-      for (var i = 0;i < obj.length; i++) {
+      xs.length = obj.length < limit ? obj.length : limit;
+      for (var i = 0;i < obj.length && i < limit; i++) {
         xs[i] = has(obj, i) ? inspect(obj[i], obj) : "";
       }
+      if (obj.length > limit) {
+        xs.push(moreItems(obj.length - limit));
+      }
+    } else if (typedLength !== null) {
+      for (var t = 0;t < limit; t++) {
+        xs.push(t + ": " + inspect(obj[t], obj));
+      }
+      xs.push(moreItems(typedLength - limit));
     }
     var syms = typeof gOPS === "function" ? gOPS(obj) : [];
     var symMap;
@@ -48905,6 +49890,9 @@ var require_object_inspect = __commonJS(function(exports, module) {
         continue;
       }
       if (isArr && String(Number(key)) === key && key < obj.length) {
+        continue;
+      }
+      if (typedLength !== null && String(Number(key)) === key && key < typedLength) {
         continue;
       }
       if (hasShammedSymbols && symMap["$" + key] instanceof Symbol) {
@@ -84551,510 +85539,9 @@ function tlsPolicy(tlsSettings) {
   };
 }
 
-// node_modules/https-proxy-agent/dist/index.js
-var import_debug3 = __toESM(require_src(), 1);
-import * as net2 from "net";
-import * as tls from "tls";
-import assert from "assert";
-
-// node_modules/agent-base/dist/index.js
-import * as net from "net";
-import * as http3 from "http";
-import { Agent as HttpsAgent } from "https";
-var INTERNAL = Symbol("AgentBaseInternalState");
-
-class Agent4 extends http3.Agent {
-  constructor(opts) {
-    super(opts);
-    this[INTERNAL] = {};
-  }
-  isSecureEndpoint(options) {
-    if (options) {
-      if (typeof options.secureEndpoint === "boolean") {
-        return options.secureEndpoint;
-      }
-      if (typeof options.protocol === "string") {
-        return options.protocol === "https:";
-      }
-    }
-    const { stack } = new Error;
-    if (typeof stack !== "string")
-      return false;
-    return stack.split(`
-`).some((l) => l.indexOf("(https.js:") !== -1 || l.indexOf("node:https:") !== -1);
-  }
-  incrementSockets(name) {
-    if (this.maxSockets === Infinity && this.maxTotalSockets === Infinity) {
-      return null;
-    }
-    if (!this.sockets[name]) {
-      this.sockets[name] = [];
-    }
-    const fakeSocket = new net.Socket({ writable: false });
-    this.sockets[name].push(fakeSocket);
-    this.totalSocketCount++;
-    return fakeSocket;
-  }
-  decrementSockets(name, socket) {
-    if (!this.sockets[name] || socket === null) {
-      return;
-    }
-    const sockets = this.sockets[name];
-    const index = sockets.indexOf(socket);
-    if (index !== -1) {
-      sockets.splice(index, 1);
-      this.totalSocketCount--;
-      if (sockets.length === 0) {
-        delete this.sockets[name];
-      }
-    }
-  }
-  getName(options) {
-    const secureEndpoint = this.isSecureEndpoint(options);
-    if (secureEndpoint) {
-      return HttpsAgent.prototype.getName.call(this, options);
-    }
-    return super.getName(options);
-  }
-  createSocket(req, options, cb) {
-    const connectOpts = {
-      ...options,
-      secureEndpoint: this.isSecureEndpoint(options)
-    };
-    const name = this.getName(connectOpts);
-    const fakeSocket = this.incrementSockets(name);
-    Promise.resolve().then(() => this.connect(req, connectOpts)).then((socket) => {
-      this.decrementSockets(name, fakeSocket);
-      if (typeof socket.addRequest === "function") {
-        try {
-          return socket.addRequest(req, connectOpts);
-        } catch (err) {
-          return cb(err);
-        }
-      }
-      this[INTERNAL].currentSocket = socket;
-      super.createSocket(req, options, cb);
-    }, (err) => {
-      this.decrementSockets(name, fakeSocket);
-      cb(err);
-    });
-  }
-  createConnection() {
-    const socket = this[INTERNAL].currentSocket;
-    this[INTERNAL].currentSocket = undefined;
-    if (!socket) {
-      throw new Error("No socket was returned in the `connect()` function");
-    }
-    return socket;
-  }
-  get defaultPort() {
-    return this[INTERNAL].defaultPort ?? (this.protocol === "https:" ? 443 : 80);
-  }
-  set defaultPort(v) {
-    if (this[INTERNAL]) {
-      this[INTERNAL].defaultPort = v;
-    }
-  }
-  get protocol() {
-    return this[INTERNAL].protocol ?? (this.isSecureEndpoint() ? "https:" : "http:");
-  }
-  set protocol(v) {
-    if (this[INTERNAL]) {
-      this[INTERNAL].protocol = v;
-    }
-  }
-}
-
-// node_modules/https-proxy-agent/dist/index.js
-import { URL as URL2 } from "url";
-
-// node_modules/https-proxy-agent/dist/parse-proxy-response.js
-var import_debug2 = __toESM(require_src(), 1);
-var debug2 = import_debug2.default("https-proxy-agent:parse-proxy-response");
-function parseProxyResponse(socket) {
-  return new Promise((resolve, reject) => {
-    let buffersLength = 0;
-    const buffers = [];
-    function read() {
-      const b = socket.read();
-      if (b)
-        ondata(b);
-      else
-        socket.once("readable", read);
-    }
-    function cleanup() {
-      socket.removeListener("end", onend);
-      socket.removeListener("error", onerror);
-      socket.removeListener("readable", read);
-    }
-    function onend() {
-      cleanup();
-      debug2("onend");
-      reject(new Error("Proxy connection ended before receiving CONNECT response"));
-    }
-    function onerror(err) {
-      cleanup();
-      debug2("onerror %o", err);
-      reject(err);
-    }
-    function ondata(b) {
-      buffers.push(b);
-      buffersLength += b.length;
-      const buffered = Buffer.concat(buffers, buffersLength);
-      const endOfHeaders = buffered.indexOf(`\r
-\r
-`);
-      if (endOfHeaders === -1) {
-        debug2("have not received end of HTTP headers yet...");
-        read();
-        return;
-      }
-      const headerParts = buffered.slice(0, endOfHeaders).toString("ascii").split(`\r
-`);
-      const firstLine = headerParts.shift();
-      if (!firstLine) {
-        socket.destroy();
-        return reject(new Error("No header received from proxy CONNECT response"));
-      }
-      const firstLineParts = firstLine.split(" ");
-      const statusCode = +firstLineParts[1];
-      const statusText = firstLineParts.slice(2).join(" ");
-      const headers = {};
-      for (const header of headerParts) {
-        if (!header)
-          continue;
-        const firstColon = header.indexOf(":");
-        if (firstColon === -1) {
-          socket.destroy();
-          return reject(new Error(`Invalid header from proxy CONNECT response: "${header}"`));
-        }
-        const key = header.slice(0, firstColon).toLowerCase();
-        const value = header.slice(firstColon + 1).trimStart();
-        const current = headers[key];
-        if (typeof current === "string") {
-          headers[key] = [current, value];
-        } else if (Array.isArray(current)) {
-          current.push(value);
-        } else {
-          headers[key] = value;
-        }
-      }
-      debug2("got proxy server response: %o %o", firstLine, headers);
-      cleanup();
-      resolve({
-        connect: {
-          statusCode,
-          statusText,
-          headers
-        },
-        buffered
-      });
-    }
-    socket.on("error", onerror);
-    socket.on("end", onend);
-    read();
-  });
-}
-
-// node_modules/proxy-agent-negotiate/dist/index.js
-function createNegotiateAuth() {
-  return async ({ response, scheme }) => {
-    if (scheme.toLowerCase() !== "negotiate") {
-      throw new Error(`Expected Negotiate scheme but got "${scheme}"`);
-    }
-    let kerberos;
-    try {
-      kerberos = await import("kerberos");
-    } catch {
-      throw new Error('The "kerberos" package is required for Negotiate proxy authentication. Install it with: npm install kerberos');
-    }
-    const proxyAuthenticate = response.headers["proxy-authenticate"] || "";
-    const challengeHeader = Array.isArray(proxyAuthenticate) ? proxyAuthenticate[0] : proxyAuthenticate;
-    const serverToken = typeof challengeHeader === "string" && challengeHeader.includes(" ") ? challengeHeader.split(" ").slice(1).join(" ") : undefined;
-    const client = await kerberos.initializeClient("HTTP@proxy", {
-      mechOID: kerberos.GSS_MECH_OID_SPNEGO
-    });
-    const token = await client.step(serverToken || "");
-    if (!token) {
-      throw new Error("Kerberos client.step() returned no token");
-    }
-    return {
-      headers: {
-        "Proxy-Authorization": `Negotiate ${token}`
-      }
-    };
-  };
-}
-
-// node_modules/https-proxy-agent/dist/index.js
-var debug3 = import_debug3.default("https-proxy-agent");
-var setServernameFromNonIpHost = (options) => {
-  if (options.servername === undefined && options.host && !net2.isIP(options.host)) {
-    return {
-      ...options,
-      servername: options.host
-    };
-  }
-  return options;
-};
-
-class HttpsProxyAgent extends Agent4 {
-  constructor(proxy, opts) {
-    super(opts);
-    this.options = { path: undefined };
-    this.proxy = typeof proxy === "string" ? new URL2(proxy) : proxy;
-    this.proxyHeaders = opts?.headers ?? {};
-    debug3("Creating new HttpsProxyAgent instance: %o", this.proxy.href);
-    if (opts?.negotiate) {
-      this.onProxyAuth = createNegotiateAuth();
-    } else if (opts?.onProxyAuth) {
-      this.onProxyAuth = opts.onProxyAuth;
-    }
-    const host = (this.proxy.hostname || this.proxy.host).replace(/^\[|\]$/g, "");
-    const port = this.proxy.port ? parseInt(this.proxy.port, 10) : this.proxy.protocol === "https:" ? 443 : 80;
-    this.connectOpts = {
-      ALPNProtocols: ["http/1.1"],
-      ...opts ? omit(opts, "headers", "onProxyAuth", "negotiate") : null,
-      host,
-      port
-    };
-  }
-  async connect(req, opts) {
-    const { proxy } = this;
-    if (!opts.host) {
-      throw new TypeError('No "host" provided');
-    }
-    let socket;
-    if (proxy.protocol === "https:") {
-      debug3("Creating `tls.Socket`: %o", this.connectOpts);
-      socket = tls.connect(setServernameFromNonIpHost(this.connectOpts));
-    } else {
-      debug3("Creating `net.Socket`: %o", this.connectOpts);
-      socket = net2.connect(this.connectOpts);
-    }
-    const headers = typeof this.proxyHeaders === "function" ? this.proxyHeaders() : { ...this.proxyHeaders };
-    const host = net2.isIPv6(opts.host) ? `[${opts.host}]` : opts.host;
-    let payload = `CONNECT ${host}:${opts.port} HTTP/1.1\r
-`;
-    if (proxy.username || proxy.password) {
-      const auth = `${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`;
-      headers["Proxy-Authorization"] = `Basic ${Buffer.from(auth).toString("base64")}`;
-    }
-    headers.Host = `${host}:${opts.port}`;
-    if (!headers["Proxy-Connection"]) {
-      headers["Proxy-Connection"] = this.keepAlive ? "Keep-Alive" : "close";
-    }
-    for (const name of Object.keys(headers)) {
-      payload += `${name}: ${headers[name]}\r
-`;
-    }
-    const proxyResponsePromise = parseProxyResponse(socket);
-    socket.write(`${payload}\r
-`);
-    const { connect: connect3, buffered } = await proxyResponsePromise;
-    req.emit("proxyConnect", connect3);
-    this.emit("proxyConnect", connect3, req);
-    req.emit("proxy", { proxy: this.proxy.href, socket });
-    if (connect3.statusCode === 200) {
-      req.once("socket", resume);
-      if (opts.secureEndpoint) {
-        debug3("Upgrading socket connection to TLS");
-        return tls.connect({
-          ...omit(setServernameFromNonIpHost(opts), "host", "path", "port"),
-          socket
-        });
-      }
-      return socket;
-    }
-    if (connect3.statusCode === 407 && this.onProxyAuth) {
-      debug3("Got 407 response, invoking onProxyAuth callback");
-      socket.destroy();
-      const proxyAuthenticate = connect3.headers["proxy-authenticate"] || "";
-      const scheme = Array.isArray(proxyAuthenticate) ? proxyAuthenticate[0].split(/\s/)[0] : proxyAuthenticate.split(/\s/)[0];
-      const authResponse = await this.onProxyAuth({
-        response: connect3,
-        scheme
-      });
-      return this._connectWithAuth(req, opts, authResponse.headers);
-    }
-    socket.destroy();
-    const fakeSocket = new net2.Socket({ writable: false });
-    fakeSocket.readable = true;
-    req.once("socket", (s) => {
-      debug3("Replaying proxy buffer for failed request");
-      assert(s.listenerCount("data") > 0);
-      s.push(buffered);
-      s.push(null);
-    });
-    return fakeSocket;
-  }
-  async _connectWithAuth(req, opts, authHeaders) {
-    const { proxy } = this;
-    let socket;
-    if (proxy.protocol === "https:") {
-      socket = tls.connect(setServernameFromNonIpHost(this.connectOpts));
-    } else {
-      socket = net2.connect(this.connectOpts);
-    }
-    const headers = typeof this.proxyHeaders === "function" ? this.proxyHeaders() : { ...this.proxyHeaders };
-    const host = net2.isIPv6(opts.host) ? `[${opts.host}]` : opts.host;
-    let payload = `CONNECT ${host}:${opts.port} HTTP/1.1\r
-`;
-    if (proxy.username || proxy.password) {
-      const auth = `${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`;
-      headers["Proxy-Authorization"] = `Basic ${Buffer.from(auth).toString("base64")}`;
-    }
-    Object.assign(headers, authHeaders);
-    headers.Host = `${host}:${opts.port}`;
-    if (!headers["Proxy-Connection"]) {
-      headers["Proxy-Connection"] = this.keepAlive ? "Keep-Alive" : "close";
-    }
-    for (const name of Object.keys(headers)) {
-      payload += `${name}: ${headers[name]}\r
-`;
-    }
-    const proxyResponsePromise = parseProxyResponse(socket);
-    socket.write(`${payload}\r
-`);
-    const { connect: connect3 } = await proxyResponsePromise;
-    req.emit("proxyConnect", connect3);
-    this.emit("proxyConnect", connect3, req);
-    if (connect3.statusCode === 200) {
-      req.once("socket", resume);
-      if (opts.secureEndpoint) {
-        debug3("Upgrading socket connection to TLS");
-        return tls.connect({
-          ...omit(setServernameFromNonIpHost(opts), "host", "path", "port"),
-          socket
-        });
-      }
-      return socket;
-    }
-    socket.destroy();
-    throw new Error(`Proxy authentication failed with status ${connect3.statusCode} after retry`);
-  }
-}
-HttpsProxyAgent.protocols = ["http", "https"];
-function resume(socket) {
-  setImmediate(() => {
-    socket.resume();
-  });
-}
-function omit(obj, ...keys) {
-  const ret = {};
-  let key;
-  for (key in obj) {
-    if (!keys.includes(key)) {
-      ret[key] = obj[key];
-    }
-  }
-  return ret;
-}
-
-// node_modules/http-proxy-agent/dist/index.js
-var import_debug4 = __toESM(require_src(), 1);
-import * as net3 from "net";
-import * as tls2 from "tls";
-import { once } from "events";
-import { URL as URL3 } from "url";
-var debug4 = import_debug4.default("http-proxy-agent");
-
-class HttpProxyAgent extends Agent4 {
-  constructor(proxy, opts) {
-    super(opts);
-    this.proxy = typeof proxy === "string" ? new URL3(proxy) : proxy;
-    this.proxyHeaders = opts?.headers ?? {};
-    debug4("Creating new HttpProxyAgent instance: %o", this.proxy.href);
-    if (opts?.negotiate) {
-      this.onProxyAuth = createNegotiateAuth();
-    } else if (opts?.onProxyAuth) {
-      this.onProxyAuth = opts.onProxyAuth;
-    }
-    const host = (this.proxy.hostname || this.proxy.host).replace(/^\[|\]$/g, "");
-    const port = this.proxy.port ? parseInt(this.proxy.port, 10) : this.proxy.protocol === "https:" ? 443 : 80;
-    this.connectOpts = {
-      ...opts ? omit2(opts, "headers", "onProxyAuth", "negotiate") : null,
-      host,
-      port
-    };
-  }
-  addRequest(req, opts) {
-    req._header = null;
-    this.setRequestProps(req, opts);
-    super.addRequest(req, opts);
-  }
-  setRequestProps(req, opts) {
-    const { proxy } = this;
-    const protocol = opts.secureEndpoint ? "https:" : "http:";
-    const hostname = req.getHeader("host") || "localhost";
-    const base = `${protocol}//${hostname}`;
-    const url = new URL3(req.path, base);
-    if (opts.port !== 80) {
-      url.port = String(opts.port);
-    }
-    req.path = String(url);
-    const headers = typeof this.proxyHeaders === "function" ? this.proxyHeaders() : { ...this.proxyHeaders };
-    if (proxy.username || proxy.password) {
-      const auth = `${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`;
-      headers["Proxy-Authorization"] = `Basic ${Buffer.from(auth).toString("base64")}`;
-    }
-    if (!headers["Proxy-Connection"]) {
-      headers["Proxy-Connection"] = this.keepAlive ? "Keep-Alive" : "close";
-    }
-    for (const name of Object.keys(headers)) {
-      const value = headers[name];
-      if (value) {
-        req.setHeader(name, value);
-      }
-    }
-  }
-  async connect(req, opts) {
-    req._header = null;
-    if (!req.path.includes("://")) {
-      this.setRequestProps(req, opts);
-    }
-    let first;
-    let endOfHeaders;
-    debug4("Regenerating stored HTTP header string for request");
-    req._implicitHeader();
-    if (req.outputData && req.outputData.length > 0) {
-      debug4("Patching connection write() output buffer with updated header");
-      first = req.outputData[0].data;
-      endOfHeaders = first.indexOf(`\r
-\r
-`) + 4;
-      req.outputData[0].data = req._header + first.substring(endOfHeaders);
-      debug4("Output buffer: %o", req.outputData[0].data);
-    }
-    let socket;
-    if (this.proxy.protocol === "https:") {
-      debug4("Creating `tls.Socket`: %o", this.connectOpts);
-      socket = tls2.connect(this.connectOpts);
-    } else {
-      debug4("Creating `net.Socket`: %o", this.connectOpts);
-      socket = net3.connect(this.connectOpts);
-    }
-    await once(socket, "connect");
-    const connect = { socket };
-    req.emit("proxyConnect", connect);
-    this.emit("proxyConnect", connect, req);
-    req.emit("proxy", { proxy: this.proxy.href, socket });
-    return socket;
-  }
-}
-HttpProxyAgent.protocols = ["http", "https"];
-function omit2(obj, ...keys) {
-  const ret = {};
-  let key;
-  for (key in obj) {
-    if (!keys.includes(key)) {
-      ret[key] = obj[key];
-    }
-  }
-  return ret;
-}
-
 // node_modules/@typespec/ts-http-runtime/dist/esm/policies/proxyPolicy.js
+var import_https_proxy_agent = __toESM(require_dist2(), 1);
+var import_http_proxy_agent = __toESM(require_dist3(), 1);
 var HTTPS_PROXY = "HTTPS_PROXY";
 var HTTP_PROXY = "HTTP_PROXY";
 var ALL_PROXY = "ALL_PROXY";
@@ -85162,12 +85649,12 @@ function setProxyAgentOnRequest(request, cachedAgents, proxyUrl) {
   }
   if (isInsecure) {
     if (!cachedAgents.httpProxyAgent) {
-      cachedAgents.httpProxyAgent = new HttpProxyAgent(proxyUrl);
+      cachedAgents.httpProxyAgent = new import_http_proxy_agent.HttpProxyAgent(proxyUrl);
     }
     request.agent = cachedAgents.httpProxyAgent;
   } else {
     if (!cachedAgents.httpsProxyAgent) {
-      cachedAgents.httpsProxyAgent = new HttpsProxyAgent(proxyUrl);
+      cachedAgents.httpsProxyAgent = new import_https_proxy_agent.HttpsProxyAgent(proxyUrl);
     }
     request.agent = cachedAgents.httpsProxyAgent;
   }
@@ -89194,6 +89681,7 @@ var nameStartChar10 = ":A-Za-z_" + "À-ÖØ-öø-˿" + "Ͱ-ͽ" + "Ϳ-҆҈-῿" +
 var nameChar10 = nameStartChar10 + "\\-\\.\\d" + "·" + "̀-ͯ" + "‿-⁀";
 var nameStartChar11 = ":A-Za-z_" + "À-˿" + "Ͱ-ͽ" + "Ϳ-҆҈-῿" + "‌-‍" + "⁰-↏" + "Ⰰ-⿯" + "、-퟿" + "豈-﷏" + "ﷰ-�" + "\uD800\uDC00-\uDB7F\uDFFF";
 var nameChar11 = nameStartChar11 + "\\-\\.\\d" + "·" + "̀-ͯ" + "҇" + "‿-⁀";
+var XML_WS = "\\x20\\x09\\x0D\\x0A";
 var buildRegexes = (startChar, char, flags = "") => {
   const ncStart = startChar.replace(":", "");
   const ncChar = char.replace(":", "");
@@ -89203,7 +89691,7 @@ var buildRegexes = (startChar, char, flags = "") => {
     ncName: new RegExp(`^${ncNamePat}$`, flags),
     qName: new RegExp(`^${ncNamePat}(?::${ncNamePat})?$`, flags),
     nmToken: new RegExp(`^[${char}]+$`, flags),
-    nmTokens: new RegExp(`^[${char}]+(?:\\s+[${char}]+)*$`, flags)
+    nmTokens: new RegExp(`^[${char}]+(?:[${XML_WS}]+[${char}]+)*$`, flags)
   };
 };
 var regexes10 = buildRegexes(nameStartChar10, nameChar10);
@@ -89216,8 +89704,9 @@ var getRegexes = (xmlVersion = "1.0", asciiOnly = false) => {
     return regexesAscii;
   return xmlVersion === "1.1" ? regexes11 : regexes10;
 };
-var qName = (str, { xmlVersion = "1.0", asciiOnly = false } = {}) => getRegexes(xmlVersion, asciiOnly).qName.test(str);
+var qName = (str, { xmlVersion = "1.0", asciiOnly = false } = {}) => typeof str === "string" && getRegexes(xmlVersion, asciiOnly).qName.test(str);
 var PRODUCTIONS = ["name", "ncName", "qName", "nmToken", "nmTokens"];
+var MAX_CACHED_LENGTH = 256;
 var createValidator = (production, { xmlVersion = "1.0", asciiOnly = false, maxCacheSize = 2048 } = {}) => {
   if (!PRODUCTIONS.includes(production)) {
     throw new TypeError(`Unknown production "${production}". Must be one of: ${PRODUCTIONS.join(", ")}`);
@@ -89225,11 +89714,13 @@ var createValidator = (production, { xmlVersion = "1.0", asciiOnly = false, maxC
   const regex = getRegexes(xmlVersion, asciiOnly)[production];
   let cache = new Map;
   const validator = (str) => {
+    if (typeof str !== "string")
+      return false;
     const cached = cache.get(str);
     if (cached !== undefined)
       return cached;
     const result = regex.test(str);
-    if (cache.size < maxCacheSize)
+    if (cache.size < maxCacheSize && str.length <= MAX_CACHED_LENGTH)
       cache.set(str, result);
     return result;
   };
@@ -115895,7 +116386,7 @@ function extractUrlVariableNames(url) {
   }
   return matches.map(removeNonChars).reduce((a, b) => a.concat(b), []);
 }
-function omit3(object, keysToOmit) {
+function omit(object, keysToOmit) {
   const result = { __proto__: null };
   for (const key of Object.keys(object)) {
     if (keysToOmit.indexOf(key) === -1) {
@@ -116004,7 +116495,7 @@ function expand(template, context) {
       }
       expression.split(/,/g).forEach(function(variable) {
         var tmp = /([^:\*]*)(?::(\d+)|(\*))?/.exec(variable);
-        values.push(getValues(context, operator, tmp[1], tmp[2] || tmp[3]));
+        values.push(...getValues(context, operator, tmp[1], tmp[2] || tmp[3]));
       });
       if (operator && operator !== "+") {
         var separator = ",";
@@ -116032,7 +116523,7 @@ function parse2(options) {
   let url = (options.url || "/").replace(/:([a-z]\w+)/g, "{$1}");
   let headers = Object.assign({}, options.headers);
   let body;
-  let parameters = omit3(options, [
+  let parameters = omit(options, [
     "method",
     "baseUrl",
     "url",
@@ -116046,7 +116537,7 @@ function parse2(options) {
     url = options.baseUrl + url;
   }
   const omittedParameters = Object.keys(options).filter((option) => urlVariableNames.includes(option)).concat("baseUrl");
-  const remainingParameters = omit3(parameters, omittedParameters);
+  const remainingParameters = omit(parameters, omittedParameters);
   const isBinaryRequest = /application\/octet-stream/i.test(headers.accept);
   if (!isBinaryRequest) {
     if (options.mediaType.format) {
@@ -116659,7 +117150,7 @@ class RequestError extends Error {
 }
 
 // node_modules/@octokit/request/dist-bundle/index.js
-var VERSION2 = "10.0.16";
+var VERSION2 = "10.0.19";
 var defaults_default = {
   headers: {
     "user-agent": `octokit-request.js/${VERSION2} ${getUserAgent()}`
@@ -116723,10 +117214,7 @@ async function fetchWrapper(requestOptions) {
   }
   const status = fetchResponse.status;
   const url = fetchResponse.url;
-  const responseHeaders = {};
-  for (const [key, value] of fetchResponse.headers) {
-    responseHeaders[key] = value;
-  }
+  const responseHeaders = Object.fromEntries(fetchResponse.headers);
   const octokitResponse = {
     url,
     status,
@@ -116788,7 +117276,7 @@ async function getResponseData(response) {
   }
 }
 function isJSONResponse(mimetype) {
-  return mimetype.type === "application/json" || mimetype.type === "application/scim+json";
+  return mimetype.type === "application/json" || mimetype.type === "application/graphql-response+json" || mimetype.type === "application/scim+json";
 }
 function toErrorMessage(data) {
   if (typeof data === "string") {
@@ -116800,9 +117288,9 @@ function toErrorMessage(data) {
   if (typeof data === "object" && data !== null && "message" in data) {
     const objectData = data;
     const suffix = "documentation_url" in objectData ? ` - ${objectData.documentation_url}` : "";
-    return Array.isArray(objectData.errors) ? `${objectData.message}: ${objectData.errors.map((v) => JSON.stringify(v)).join(", ")}${suffix}` : `${objectData.message}${suffix}`;
+    return Array.isArray(objectData.errors) ? `${objectData.message}: ${objectData.errors.map((v) => JSONStringify(v)).join(", ")}${suffix}` : `${objectData.message}${suffix}`;
   }
-  return `Unknown error: ${JSON.stringify(data)}`;
+  return `Unknown error: ${JSONStringify(data)}`;
 }
 function withDefaults2(oldEndpoint, newDefaults) {
   const endpoint2 = oldEndpoint.defaults(newDefaults);
@@ -120467,7 +120955,7 @@ var Dispatcher = require_dispatcher2();
 var Pool = require_pool2();
 var BalancedPool = require_balanced_pool2();
 var RoundRobinPool = require_round_robin_pool();
-var Agent5 = require_agent2();
+var Agent3 = require_agent2();
 var ProxyAgent2 = require_proxy_agent2();
 var Socks5ProxyAgent = require_socks5_proxy_agent();
 var EnvHttpProxyAgent = require_env_http_proxy_agent2();
@@ -120877,7 +121365,7 @@ function maskedKeys(schema, mask) {
   }
   return keys;
 }
-function omit4(schema, mask) {
+function omit2(schema, mask) {
   const currDef = schema._zod.def;
   const checks = currDef.checks;
   const hasChecks = checks && checks.length > 0;
@@ -125928,7 +126416,7 @@ var ZodObject = /* @__PURE__ */ $constructor("ZodObject", (inst, def) => {
     return pick(this, mask);
   },
   omit(mask) {
-    return omit4(this, mask);
+    return omit2(this, mask);
   },
   partial(...args) {
     return partial(ZodOptional, this, args[0]);
@@ -126702,5 +127190,5 @@ async function index() {
 }
 await index();
 
-//# debugId=6DF49764CBDFD43664756E2164756E21
+//# debugId=FA7FA9640B133B6264756E2164756E21
 //# sourceMappingURL=index.bundle.js.map

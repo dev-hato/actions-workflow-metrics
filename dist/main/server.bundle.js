@@ -17785,7 +17785,7 @@ var require_undici = __commonJS(function(exports, module) {
 var require_package = __commonJS(function(exports, module) {
   module.exports = {
     name: "systeminformation",
-    version: "5.33.23",
+    version: "5.33.30",
     description: "Advanced, lightweight system and OS information library",
     license: "MIT",
     author: "Sebastian Hildebrandt <hildebrandt@plus-innovations.com> (https://plus-innovations.com)",
@@ -17928,7 +17928,7 @@ var require_util9 = __commonJS(function(exports) {
   };
   function winCwd(options) {
     if (!execOptsWin.cwd || options && options.cwd) {
-      return options;
+      return options || {};
     }
     return Object.assign({}, options, { cwd: execOptsWin.cwd });
   }
@@ -18545,7 +18545,7 @@ var require_util9 = __commonJS(function(exports) {
     const l = mathMin(s.length, 2000);
     for (let i = 0;i <= l; i++) {
       if (!(s[i] === undefined || s[i] === ">" || s[i] === "<" || s[i] === "*" || s[i] === "?" || s[i] === "[" || s[i] === "]" || s[i] === "|" || s[i] === "˚" || s[i] === "$" || s[i] === ";" || s[i] === "&" || s[i] === "]" || s[i] === "#" || s[i] === "%" || s[i] === "!" || s[i] === "^" || s[i] === "\\" || s[i] === "\t" || s[i] === `
-` || s[i] === "\r" || s[i] === "'" || s[i] === "`" || s[i] === '"' || s[i] >= "‘" && s[i] <= "„" || s[i] >= "–" && s[i] <= "―" || s[i].length > 1 || strict && s[i] === "(" || strict && s[i] === ")" || strict && s[i] === "@" || strict && s[i] === " " || strict && s[i] === "{" || strict && s[i] === ";" || strict && s[i] === "}")) {
+` || s[i] === "\r" || s[i] === "'" || s[i] === "`" || s[i] === '"' || s[i] === "\x00" || s[i] >= "‘" && s[i] <= "„" || s[i] >= "–" && s[i] <= "―" || s[i].length > 1 || strict && s[i] === "(" || strict && s[i] === ")" || strict && s[i] === "@" || strict && s[i] === " " || strict && s[i] === "{" || strict && s[i] === ";" || strict && s[i] === "}")) {
         result = result + s[i];
       }
     }
@@ -20763,30 +20763,35 @@ var require_system = __commonJS(function(exports) {
             if (fs.existsSync("/.dockerenv") || fs.existsSync("/.dockerinit")) {
               result.model = "Docker Container";
             }
+            let hypervisorFlag = false;
             try {
-              const stdout = execSync('dmesg 2>/dev/null | grep -iE "virtual|hypervisor" | grep -iE "vmware|qemu|kvm|xen" | grep -viE "Nested Virtualization|/virtual/"');
-              const lines = stdout.toString().split(`
-`);
-              if (lines.length > 0) {
-                if (result.model === "Computer") {
-                  result.model = "Virtual machine";
-                }
-                result.virtual = true;
-                if (stdout.toString().toLowerCase().indexOf("vmware") >= 0 && !result.virtualHost) {
-                  result.virtualHost = "VMware";
-                }
-                if (stdout.toString().toLowerCase().indexOf("qemu") >= 0 && !result.virtualHost) {
-                  result.virtualHost = "QEMU";
-                }
-                if (stdout.toString().toLowerCase().indexOf("xen") >= 0 && !result.virtualHost) {
-                  result.virtualHost = "Xen";
-                }
-                if (stdout.toString().toLowerCase().indexOf("kvm") >= 0 && !result.virtualHost) {
-                  result.virtualHost = "KVM";
-                }
-              }
+              hypervisorFlag = /^flags\s*:.*\bhypervisor\b/m.test(fs.readFileSync("/proc/cpuinfo").toString());
             } catch {
               util.noop();
+            }
+            let guestLines = "";
+            try {
+              guestLines = execSync('dmesg 2>/dev/null | grep -iE "hypervisor detected|paravirtualized kernel on|hypervisor: origin" | grep -iE "vmware|qemu|kvm|xen"', util.execOptsLinux).toString().toLowerCase().trim();
+            } catch {
+              util.noop();
+            }
+            if (hypervisorFlag || guestLines) {
+              if (result.model === "Computer") {
+                result.model = "Virtual machine";
+              }
+              result.virtual = true;
+              if (guestLines.indexOf("vmware") >= 0 && !result.virtualHost) {
+                result.virtualHost = "VMware";
+              }
+              if (guestLines.indexOf("qemu") >= 0 && !result.virtualHost) {
+                result.virtualHost = "QEMU";
+              }
+              if (guestLines.indexOf("xen") >= 0 && !result.virtualHost) {
+                result.virtualHost = "Xen";
+              }
+              if (guestLines.indexOf("kvm") >= 0 && !result.virtualHost) {
+                result.virtualHost = "KVM";
+              }
             }
             if (result.manufacturer === "" && result.model === "Computer" && result.version === "") {
               fs.readFile("/proc/cpuinfo", (error, stdout) => {
@@ -25115,7 +25120,66 @@ var require_cpu = __commonJS(function(exports) {
     9845: "2.1",
     9825: "2.2",
     9745: "2.4",
-    9645: "2.3"
+    9645: "2.3",
+    "7940HS": "4.0",
+    "7840HS": "3.8",
+    "7640HS": "4.3",
+    "7840U": "3.3",
+    "7640U": "3.5",
+    "7540U": "3.2",
+    "7440U": "3.0",
+    "7945HX3D": "2.3",
+    "7945HX": "2.5",
+    "7940HX": "2.4",
+    "7845HX": "3.0",
+    "7840HX": "2.9",
+    "7745HX": "3.6",
+    "7645HX": "4.0",
+    "8700G": "4.2",
+    "8700GE": "3.65",
+    "8700F": "4.1",
+    "8600G": "4.3",
+    "8600GE": "3.9",
+    "8400F": "4.2",
+    "5700G": "3.8",
+    "5700GE": "3.2",
+    "5600G": "3.9",
+    "5600GE": "3.4",
+    "5300G": "4.0",
+    "9950X3D2": "4.3",
+    "9850X3D": "4.7",
+    "7600X3D": "4.1",
+    "7500X3D": "4.0",
+    "HX 375": "2.0",
+    "HX 370": "2.0",
+    "HX PRO 375": "2.0",
+    "HX PRO 370": "2.0",
+    "HX 475": "2.0",
+    "HX 470": "2.0",
+    465: "2.0",
+    450: "2.0",
+    445: "2.0",
+    435: "2.0",
+    430: "2.0",
+    "450G": "2.0",
+    "450GE": "2.0",
+    392: "3.2",
+    388: "3.6",
+    "PRO 495": "3.1",
+    "PRO 490": "3.2",
+    "PRO 485": "3.6",
+    "Z1 Extreme": "3.3",
+    Z1: "3.2",
+    "Z2 Extreme": "2.0",
+    Z2: "3.3",
+    "Z2 Go": "3.0",
+    "Z2 A": "2.8",
+    "3050U": "2.3",
+    "3150U": "2.4",
+    "7520U": "2.8",
+    "7320U": "2.4",
+    7400: "3.3",
+    "5500F": "3.0"
   };
   var socketTypes = {
     1: "Other",
@@ -25277,16 +25341,12 @@ var require_cpu = __commonJS(function(exports) {
   }
   function getAMDSpeed(brand) {
     let result = "0";
+    let matchLength = -1;
     for (const key in AMDBaseFrequencies) {
       if ({}.hasOwnProperty.call(AMDBaseFrequencies, key)) {
-        const parts = key.split("|");
-        let found = 0;
-        parts.forEach((item) => {
-          if (brand.indexOf(item) > -1) {
-            found++;
-          }
-        });
-        if (found === parts.length) {
+        const found = key.split("|").every((item) => new RegExp("(^|[^a-z0-9])" + item.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![a-z0-9])", "i").test(brand));
+        if (found && key.length > matchLength) {
+          matchLength = key.length;
           result = AMDBaseFrequencies[key];
         }
       }
@@ -31358,16 +31418,14 @@ var require_processes = __commonJS(function(exports) {
                     result.forEach((item) => {
                       item.cpu = 0;
                     });
-                    let cmd = 'cat /proc/stat | grep "cpu "';
+                    const pids = [];
                     for (const i in result) {
                       for (const j in result[i].pids) {
-                        cmd += ";cat /proc/" + result[i].pids[j] + "/stat";
+                        pids.push(result[i].pids[j]);
                       }
                     }
                     const cpuBaseline = Object.assign({}, _services_cpu);
-                    exec(cmd, { maxBuffer: 1024 * 102400 }, (error, stdout) => {
-                      const curr_processes = stdout.toString().split(`
-`);
+                    readProcStats(pids, (curr_processes) => {
                       const all = parseProcStat(curr_processes.shift());
                       const list_new = {};
                       let resultProcess = {};
@@ -31544,6 +31602,42 @@ var require_processes = __commonJS(function(exports) {
     });
   }
   exports.services = services;
+  var PROC_READ_BATCH = 64;
+  function readProcStats(pids, callback) {
+    const paths = [];
+    pids.forEach((pid) => {
+      const id = String(pid);
+      if (/^\d+$/.test(id)) {
+        paths.push("/proc/" + id + "/stat");
+      }
+    });
+    fs.readFile("/proc/stat", "utf8", (err, data) => {
+      const lines = [(err ? "" : data).split(`
+`).filter((line) => line.startsWith("cpu ")).shift() || ""];
+      let pos = 0;
+      const nextBatch = () => {
+        if (pos >= paths.length) {
+          callback(lines);
+          return;
+        }
+        const batch = paths.slice(pos, pos + PROC_READ_BATCH);
+        pos += PROC_READ_BATCH;
+        let pending = batch.length;
+        batch.forEach((file) => {
+          fs.readFile(file, "utf8", (err, data) => {
+            if (!err && data) {
+              lines.push(data.trim());
+            }
+            pending--;
+            if (pending === 0) {
+              nextBatch();
+            }
+          });
+        });
+      };
+      nextBatch();
+    });
+  }
   function parseProcStat(line) {
     const parts = line.replace(/ +/g, " ").split(" ");
     const user = parts.length >= 2 ? parseInt(parts[1]) : 0;
@@ -31893,14 +31987,8 @@ var require_processes = __commonJS(function(exports) {
                     return e.state === "sleeping";
                   }).length;
                   if (_linux) {
-                    cmd = 'cat /proc/stat | grep "cpu "';
-                    result.list.forEach((element) => {
-                      cmd += ";cat /proc/" + element.pid + "/stat";
-                    });
                     const cpuBaseline = Object.assign({}, _processes_cpu);
-                    exec(cmd, { maxBuffer: 1024 * 102400 }, (error, stdout) => {
-                      const curr_processes = stdout.toString().split(`
-`);
+                    readProcStats(result.list.map((element) => element.pid), (curr_processes) => {
                       const all = parseProcStat(curr_processes.shift());
                       const list_new = {};
                       let resultProcess = {};
@@ -32350,16 +32438,14 @@ var require_processes = __commonJS(function(exports) {
                   result.forEach((item) => {
                     item.cpu = 0;
                   });
-                  let cmd = 'cat /proc/stat | grep "cpu "';
+                  const pids = [];
                   for (const i in result) {
                     for (const j in result[i].pids) {
-                      cmd += ";cat /proc/" + result[i].pids[j] + "/stat";
+                      pids.push(result[i].pids[j]);
                     }
                   }
                   const cpuBaseline = Object.assign({}, _process_cpu);
-                  exec(cmd, { maxBuffer: 1024 * 102400 }, (error, stdout) => {
-                    const curr_processes = stdout.toString().split(`
-`);
+                  readProcStats(pids, (curr_processes) => {
                     const all = parseProcStat(curr_processes.shift());
                     const list_new = {};
                     let resultProcess = {};
@@ -33209,15 +33295,13 @@ var require_docker = __commonJS(function(exports) {
             dockerImages = data;
             if (dockerImages && Object.prototype.toString.call(dockerImages) === "[object Array]" && dockerImages.length > 0) {
               dockerImages.forEach((element) => {
-                if (element.Names && Object.prototype.toString.call(element.Names) === "[object Array]" && element.Names.length > 0) {
-                  element.Name = element.Names[0].replace(/^\/|\/$/g, "");
-                }
                 if (element.Id && typeof element.Id === "string") {
                   workload.push(dockerImagesInspect(element.Id.trim(), element));
                 }
               });
               if (workload.length) {
                 Promise.all(workload).then((data) => {
+                  data = data.filter(Boolean);
                   if (callback) {
                     callback(data);
                   }
@@ -33258,6 +33342,9 @@ var require_docker = __commonJS(function(exports) {
             _docker_socket = new DockerSocket;
           }
           _docker_socket.inspectImage(imageIDSanitized, (data) => {
+            if (!data || typeof data !== "object" || !Object.keys(data).length) {
+              return resolve();
+            }
             try {
               resolve({
                 id: payload.Id,
@@ -33335,6 +33422,7 @@ var require_docker = __commonJS(function(exports) {
               });
               if (workload.length) {
                 Promise.all(workload).then((data) => {
+                  data = data.filter(Boolean);
                   if (callback) {
                     callback(data);
                   }
@@ -33375,6 +33463,9 @@ var require_docker = __commonJS(function(exports) {
             _docker_socket = new DockerSocket;
           }
           _docker_socket.getInspect(containerIdSanitized, (data) => {
+            if (!data || typeof data !== "object" || !Object.keys(data).length) {
+              return resolve();
+            }
             try {
               resolve({
                 id: payload.Id,
@@ -33448,8 +33539,11 @@ var require_docker = __commonJS(function(exports) {
         continue;
       }
       const obj = networks[key];
-      rx = +obj.rx_bytes;
-      wx = +obj.tx_bytes;
+      if (!obj) {
+        continue;
+      }
+      rx += +obj.rx_bytes || 0;
+      wx += +obj.tx_bytes || 0;
     }
     return {
       rx,
@@ -33537,6 +33631,7 @@ var require_docker = __commonJS(function(exports) {
           }
           if (workload.length) {
             Promise.all(workload).then((data) => {
+              data = data.filter((item) => item !== null);
               if (callback) {
                 callback(data);
               }
@@ -33586,6 +33681,9 @@ var require_docker = __commonJS(function(exports) {
               _docker_socket.getStats(containerID, (data) => {
                 try {
                   const stats = data;
+                  if (!stats || typeof stats !== "object" || !Object.keys(stats).length) {
+                    return resolve(null);
+                  }
                   if (!stats.message) {
                     if (data.id) {
                       result.id = data.id;
@@ -37574,5 +37672,5 @@ async function server() {
 }
 await server();
 
-//# debugId=FDD5C7C090B69FD364756E2164756E21
+//# debugId=6244256B5A475FF564756E2164756E21
 //# sourceMappingURL=server.bundle.js.map
