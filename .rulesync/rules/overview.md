@@ -80,6 +80,12 @@ A weakness here can affect every user of the action.
   `render*` methods assemble sections by calling `format*` methods inside template literals.
   Examples are `renderChart` and `renderSection`.
   Keep each method to one of these roles; split a method that does both.
+- **Prefer `const`**: In TypeScript and JavaScript, declare variables with `const`.
+  Choose a style that does not need reassignment.
+  - To pick a value based on a condition, use a ternary operator.
+    A function that returns the value also works.
+  - Build new arrays and objects with methods such as `map`, `filter`, and `reduce`, or with spread syntax.
+  - Use `let` only when reassignment truly cannot be avoided, and write the reason in a comment.
 
 ## Pull Requests
 
