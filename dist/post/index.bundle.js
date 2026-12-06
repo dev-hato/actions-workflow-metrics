@@ -24145,13 +24145,15 @@ var require_commonjs6 = __commonJS(function(exports) {
     return wpe ? n + 12 : n;
   };
   var copyOptions = (o) => {
-    const copy = {};
+    const copy = Object.create(null);
     for (const k in o)
       copy[k] = o[k];
     return copy;
   };
+  var noOptions = {};
   var cachedMinimatch = (pattern, options) => {
-    const key = options ? optionsKey(options) : 0;
+    options ||= noOptions;
+    const key = optionsKey(options);
     let mm = cache.get(key)?.get(pattern);
     if (mm)
       return mm;
@@ -127190,5 +127192,5 @@ async function index() {
 }
 await index();
 
-//# debugId=FA7FA9640B133B6264756E2164756E21
+//# debugId=8244D7D36887CBAE64756E2164756E21
 //# sourceMappingURL=index.bundle.js.map
