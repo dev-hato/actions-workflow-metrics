@@ -22762,6 +22762,12 @@ var require_state_cjs2 = __commonJS(function(exports) {
   };
 });
 
+// node_modules/readdir-glob/node_modules/minimatch/lib/path.js
+var require_path = __commonJS(function(exports, module) {
+  var isWindows = typeof process === "object" && process && process.platform === "win32";
+  module.exports = isWindows ? { sep: "\\" } : { sep: "/" };
+});
+
 // node_modules/balanced-match/dist/commonjs/index.js
 var require_commonjs3 = __commonJS(function(exports) {
   Object.defineProperty(exports, "__esModule", { value: true });
@@ -23168,829 +23174,73 @@ var require_commonjs4 = __commonJS(function(exports) {
   }
 });
 
-// node_modules/@isaacs/nonrecursive-glob-match/dist/commonjs/numeric-range.js
-var require_numeric_range = __commonJS(function(exports) {
-  Object.defineProperty(exports, "__esModule", { value: true });
-  exports.numericRange = undefined;
-  var digit = (a, b) => a === b ? { t: "lit", ch: String(a) } : { t: "class", re: new RegExp(`^[${a}-${b}]$`) };
-  var prefix = (d, alts) => alts.map((s) => [digit(d, d), ...s]);
-  var fixed = (a, b) => {
-    if (!a)
-      return [[]];
-    let lo = +a[0];
-    let hi = +b[0];
-    const ra = a.slice(1);
-    const rb = b.slice(1);
-    if (lo === hi)
-      return prefix(lo, fixed(ra, rb));
-    const zeros = "0".repeat(ra.length);
-    const nines = "9".repeat(ra.length);
-    const out = [];
-    if (ra !== zeros)
-      out.push(...prefix(lo++, fixed(ra, nines)));
-    const last = rb === nines ? [] : prefix(hi--, fixed(zeros, rb));
-    if (lo <= hi) {
-      out.push([digit(lo, hi), ...Array.from(ra, () => digit(0, 9))]);
-    }
-    out.push(...last);
-    return out;
-  };
-  var nonneg = (a, b, width) => {
-    if (width) {
-      return fixed(String(a).padStart(width, "0"), String(b).padStart(width, "0"));
-    }
-    const out = [];
-    for (let len = String(a).length;len <= String(b).length; len++) {
-      const lo = Math.max(a, len === 1 ? 0 : 10 ** (len - 1));
-      const hi = Math.min(b, 10 ** len - 1);
-      out.push(...fixed(String(lo), String(hi)));
-    }
-    return out;
-  };
-  var numericRange = (loStr, hiStr) => {
-    let lo = Number(loStr);
-    let hi = Number(hiStr);
-    if (!Number.isSafeInteger(lo) || !Number.isSafeInteger(hi))
-      return;
-    if (lo > hi)
-      [lo, hi] = [hi, lo];
-    const padded = /^-?0\d/.test(loStr) || /^-?0\d/.test(hiStr);
-    const width = padded ? Math.max(loStr.length, hiStr.length) : 0;
-    const out = [];
-    if (lo < 0) {
-      const neg = nonneg(Math.max(-hi, 1), -lo, width && width - 1);
-      out.push(...neg.map((s) => [{ t: "lit", ch: "-" }, ...s]));
-    }
-    if (hi >= 0)
-      out.push(...nonneg(Math.max(lo, 0), hi, width));
-    return out;
-  };
-  exports.numericRange = numericRange;
-});
-
-// node_modules/@isaacs/nonrecursive-glob-match/dist/commonjs/parse-class.js
-var require_parse_class = __commonJS(function(exports) {
-  Object.defineProperty(exports, "__esModule", { value: true });
-  exports.parseClass = undefined;
-  var posixClasses = {
-    "[:alnum:]": ["\\p{L}\\p{Nl}\\p{Nd}"],
-    "[:alpha:]": ["\\p{L}\\p{Nl}"],
-    "[:ascii:]": ["\\x" + "00-\\x" + "7f"],
-    "[:blank:]": ["\\p{Zs}\\t"],
-    "[:cntrl:]": ["\\p{Cc}"],
-    "[:digit:]": ["\\p{Nd}"],
-    "[:graph:]": ["\\p{Z}\\p{C}", true],
-    "[:lower:]": ["\\p{Ll}"],
-    "[:print:]": ["\\p{C}", true],
-    "[:punct:]": ["\\p{P}\\p{S}"],
-    "[:space:]": ["\\p{Z}\\t\\r\\n\\v\\f"],
-    "[:upper:]": ["\\p{Lu}"],
-    "[:word:]": ["\\p{L}\\p{Nl}\\p{Nd}\\p{Pc}"],
-    "[:xdigit:]": ["A-Fa-f0-9"]
-  };
-  var braceEscape = (s) => s.replace(/[[\]\\-]/g, "\\$&");
-  var noMatch = /$./;
-  var parseClass = (glob, position, nocase = false, form) => {
-    const norm = (c) => {
-      const n = form ? c.normalize(form) : c;
-      return [...n].length === 1 ? n : c;
-    };
-    const pos = position;
-    if (glob.charAt(pos) !== "[") {
-      throw new Error("not in a brace expression");
-    }
-    const ranges = [];
-    const negs = [];
-    let i = pos + 1;
-    let sawStart = false;
-    let escaping = false;
-    let negate = false;
-    let endPos = pos;
-    let rangeStart = "";
-    WHILE:
-      while (i < glob.length) {
-        const c = String.fromCodePoint(glob.codePointAt(i));
-        if ((c === "!" || c === "^") && i === pos + 1) {
-          negate = true;
-          i++;
-          continue;
-        }
-        if (c === "]" && sawStart && !escaping) {
-          endPos = i + 1;
-          break;
-        }
-        sawStart = true;
-        if (c === "\\") {
-          if (!escaping) {
-            escaping = true;
-            i++;
-            continue;
-          }
-        }
-        if (c === "[" && !escaping) {
-          for (const [cls, [unip, neg]] of Object.entries(posixClasses)) {
-            if (glob.startsWith(cls, i)) {
-              if (rangeStart) {
-                return [noMatch, glob.length - pos];
-              }
-              i += cls.length;
-              if (neg)
-                negs.push(unip);
-              else
-                ranges.push(unip);
-              continue WHILE;
-            }
-          }
-        }
-        escaping = false;
-        const n = norm(c);
-        if (rangeStart) {
-          if (n.codePointAt(0) > rangeStart.codePointAt(0)) {
-            ranges.push(braceEscape(rangeStart) + "-" + braceEscape(n));
-          } else if (n === rangeStart) {
-            ranges.push(braceEscape(n));
-          }
-          rangeStart = "";
-          i += c.length;
-          continue;
-        }
-        if (glob.startsWith("-]", i + c.length)) {
-          ranges.push(braceEscape(n + "-"));
-          i += c.length + 1;
-          continue;
-        }
-        if (glob.startsWith("-", i + c.length)) {
-          rangeStart = n;
-          i += c.length + 1;
-          continue;
-        }
-        ranges.push(braceEscape(n));
-        i += c.length;
-      }
-    if (endPos < i) {
-      return [noMatch, 0];
-    }
-    if (!ranges.length && !negs.length) {
-      return [noMatch, glob.length - pos];
-    }
-    const sranges = "[" + (negate ? "^" : "") + ranges.join("") + "]";
-    const snegs = "[" + (negate ? "" : "^") + negs.join("") + "]";
-    const comb = "^" + (ranges.length && negs.length ? "(" + sranges + "|" + snegs + ")" : ranges.length ? sranges : snegs);
-    return [new RegExp(comb, nocase ? "iu" : "u"), endPos - pos];
-  };
-  exports.parseClass = parseClass;
-});
-
-// node_modules/@isaacs/nonrecursive-glob-match/dist/commonjs/index.js
-var require_commonjs5 = __commonJS(function(exports) {
-  Object.defineProperty(exports, "__esModule", { value: true });
-  exports.Matcher = undefined;
-  var numeric_range_js_1 = require_numeric_range();
-  var parse_class_js_1 = require_parse_class();
-  var MATCH = { t: "match", id: 0 };
-  var extTypes = "!?+*@";
-  var lit = (ch) => ({ t: "lit", ch });
-  var reEscape = (s) => s.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
-  var newFoldRe = (s) => new RegExp(`^${reEscape(s)}$`, "iu");
-  var foldCache = new Map;
-  var foldRe = (ch) => {
-    let re = foldCache.get(ch);
-    if (!re) {
-      re = newFoldRe(ch);
-      if (foldCache.size >= 1000)
-        foldCache.clear();
-      foldCache.set(ch, re);
-    }
-    return re;
-  };
-  var litMatch = (l, c) => {
-    if (c === l.ch)
-      return true;
-    if (!l.re)
+// node_modules/readdir-glob/node_modules/minimatch/minimatch.js
+var require_minimatch = __commonJS(function(exports, module) {
+  var minimatch = module.exports = (p, pattern, options = {}) => {
+    assertValidPattern(pattern);
+    if (!options.nocomment && pattern.charAt(0) === "#") {
       return false;
-    const code = c.charCodeAt(0);
-    if (code >= 128)
-      return l.re.test(c);
-    const ascii = l.ascii ??= new Uint8Array(128);
-    ascii[code] ||= l.re.test(c) ? 1 : 2;
-    return ascii[code] === 1;
-  };
-  var tokenize = (p, nocase, noext, form, mark) => {
-    const toks = [];
-    for (let i = 0;i < p.length; ) {
-      const c = String.fromCodePoint(p.codePointAt(i));
-      if (mark) {
-        const m = c === "\\" && p.startsWith(mark, i + 1) ? 1 : 0;
-        if (m || c === mark) {
-          const start = i + m + mark.length;
-          const end = p.indexOf(mark, start);
-          const r = /^(-?\d+)\.\.(-?\d+)$/.exec(p.slice(start, end));
-          const alts = end !== -1 && r && (0, numeric_range_js_1.numericRange)(r[1], r[2]);
-          if (alts) {
-            toks.push({ t: "ext", type: "@", alts });
-            i = end + mark.length;
-            continue;
-          }
-        }
-      }
-      if (c === "\\") {
-        const e = p.codePointAt(i + 1);
-        const ch = e === undefined ? c : String.fromCodePoint(e);
-        toks.push(lit(ch));
-        i += 1 + ch.length;
-        continue;
-      }
-      if (c === "[") {
-        const [re, consumed] = (0, parse_class_js_1.parseClass)(p, i, nocase, form);
-        if (consumed) {
-          toks.push({ t: "class", re });
-          i += consumed;
-          continue;
-        }
-      }
-      if (!noext && extTypes.includes(c) && p[i + 1] === "(") {
-        toks.push({ t: "open", type: c });
-        i += 2;
-        continue;
-      }
-      toks.push(!noext && c === "|" ? { t: "bar" } : !noext && c === ")" ? { t: "close" } : c === "*" ? { t: "star" } : c === "?" ? { t: "any" } : lit(c));
-      i += c.length;
     }
-    return toks;
+    return new Minimatch(pattern, options).match(p);
   };
-  var pair = (toks) => {
-    const pairs = new Map;
-    const stack = [];
-    toks.forEach((tok, i) => {
-      if (tok.t === "open")
-        stack.push(i);
-      else if (tok.t === "close" && stack.length)
-        pairs.set(stack.pop(), i);
-    });
-    return pairs;
+  module.exports = minimatch;
+  var path = require_path();
+  minimatch.sep = path.sep;
+  var GLOBSTAR = Symbol("globstar **");
+  minimatch.GLOBSTAR = GLOBSTAR;
+  var expand = require_commonjs4();
+  var plTypes = {
+    "!": { open: "(?:(?!(?:", close: "))[^/]*?)" },
+    "?": { open: "(?:", close: ")?" },
+    "+": { open: "(?:", close: ")+" },
+    "*": { open: "(?:", close: ")*" },
+    "@": { open: "(?:", close: ")" }
   };
-  var build = (toks, pairs, start, end, top) => {
-    let seq = [];
-    const alts = [seq];
-    for (let i = start;i < end; i++) {
-      const tok = toks[i];
-      const close = pairs.get(i);
-      if (tok.t === "open" && close !== undefined) {
-        const sub = build(toks, pairs, i + 1, close, false);
-        seq.push({ t: "ext", type: tok.type, alts: sub });
-        i = close;
-      } else if (tok.t === "bar" && !top) {
-        alts.push(seq = []);
-      } else if (tok.t === "open") {
-        seq.push(lit(tok.type), lit("("));
-      } else if (tok.t === "bar") {
-        seq.push(lit("|"));
-      } else if (tok.t === "close") {
-        seq.push(lit(")"));
-      } else {
-        seq.push(tok);
-      }
+  var qmark = "[^/]";
+  var star = qmark + "*?";
+  var twoStarDot = "(?:(?!(?:\\/|^)(?:\\.{1,2})($|\\/)).)*?";
+  var twoStarNoDot = "(?:(?!(?:\\/|^)\\.).)*?";
+  var charSet = (s) => s.split("").reduce((set, c) => {
+    set[c] = true;
+    return set;
+  }, {});
+  var reSpecials = charSet("().*{}+?[]^$\\!");
+  var addPatternStartSet = charSet("[.(");
+  var slashSplit = /\/+/;
+  minimatch.filter = (pattern, options = {}) => (p, i, list) => minimatch(p, pattern, options);
+  var ext = (a, b = {}) => {
+    const t = {};
+    Object.keys(a).forEach((k) => t[k] = a[k]);
+    Object.keys(b).forEach((k) => t[k] = b[k]);
+    return t;
+  };
+  minimatch.defaults = (def) => {
+    if (!def || typeof def !== "object" || !Object.keys(def).length) {
+      return minimatch;
     }
-    return alts;
-  };
-  var normalize = (items, form) => {
-    const out = [];
-    let run = "";
-    const flush = () => {
-      for (const ch of run.normalize(form))
-        out.push(lit(ch));
-      run = "";
+    const orig = minimatch;
+    const m = (p, pattern, options) => orig(p, pattern, ext(def, options));
+    m.Minimatch = class Minimatch extends orig.Minimatch {
+      constructor(pattern, options) {
+        super(pattern, ext(def, options));
+      }
     };
-    for (const it of items) {
-      if (it.t === "lit") {
-        run += it.ch;
-        continue;
-      }
-      flush();
-      out.push(it.t === "ext" ? { ...it, alts: it.alts.map((a) => normalize(a, form)) } : it);
-    }
-    flush();
-    return out;
+    m.Minimatch.defaults = (options) => orig.defaults(ext(def, options)).Minimatch;
+    m.filter = (pattern, options) => orig.filter(pattern, ext(def, options));
+    m.defaults = (options) => orig.defaults(ext(def, options));
+    m.makeRe = (pattern, options) => orig.makeRe(pattern, ext(def, options));
+    m.braceExpand = (pattern, options) => orig.braceExpand(pattern, ext(def, options));
+    m.match = (list, pattern, options) => orig.match(list, pattern, ext(def, options));
+    return m;
   };
-  var compile = (items, nocase) => {
-    let id = 1;
-    const split = (out) => ({ t: "split", id: id++, out });
-    const seq = (items, next) => items.reduceRight((next, it) => item(it, next), next);
-    const item = (it, next) => {
-      switch (it.t) {
-        case "lit":
-          const re = nocase ? foldRe(it.ch) : undefined;
-          return { t: "lit", id: id++, ch: it.ch, re, next };
-        case "any":
-        case "star":
-          return { t: it.t, id: id++, next };
-        case "class":
-          return { t: "class", id: id++, re: it.re, next };
-      }
-      const alts = (next) => it.alts.map((a) => seq(a, next));
-      switch (it.type) {
-        case "@":
-          return split(alts(next));
-        case "?":
-          return split([next, ...alts(next)]);
-        case "!":
-          return { t: "neg", id: id++, sub: split(alts(MATCH)), next };
-      }
-      const after = split([]);
-      const entry = split(alts(after));
-      after.out.push(next, entry);
-      return it.type === "*" ? after : entry;
-    };
-    const start = seq(items, MATCH);
-    return [start, id];
+  minimatch.braceExpand = (pattern, options) => braceExpand(pattern, options);
+  var braceExpand = (pattern, options = {}) => {
+    assertValidPattern(pattern);
+    if (options.nobrace || !/\{(?:(?!\{).)*\}/.test(pattern)) {
+      return [pattern];
+    }
+    return expand(pattern);
   };
-  var show = (start) => {
-    const lines = [];
-    const seen = new Set;
-    const ref = (n) => n.t === "match" ? "match" : String(n.id);
-    const walk = (n, indent) => {
-      if (n.t === "match" || seen.has(n))
-        return;
-      seen.add(n);
-      const line = (desc) => lines.push(`${indent}${n.id}: ${desc}`);
-      switch (n.t) {
-        case "split":
-          line(`split -> ${n.out.map(ref).join(", ")}`);
-          for (const o of n.out)
-            walk(o, indent);
-          return;
-        case "neg":
-          line(`!(${ref(n.sub)}) -> ${ref(n.next)}`);
-          walk(n.sub, indent + "  ");
-          return walk(n.next, indent);
-        case "lit":
-          line(`${JSON.stringify(n.ch)} -> ${ref(n.next)}`);
-          break;
-        case "class":
-          line(`${n.re} -> ${ref(n.next)}`);
-          break;
-        default:
-          line(`${n.t === "any" ? "?" : "*"} -> ${ref(n.next)}`);
-      }
-      walk(n.next, indent);
-    };
-    walk(start, "");
-    return [`start -> ${ref(start)}`, ...lines].join(`
-`);
-  };
-
-  class State {
-    gen;
-    threads = [];
-    match = false;
-    runs = [];
-    ids = [];
-    constructor(gen) {
-      this.gen = gen;
-    }
-    get dead() {
-      return !this.threads.length && !this.match && !this.runs.length;
-    }
-  }
-  var sameState = (a, b) => {
-    if (a.ids.length !== b.ids.length)
-      return false;
-    if (a.runs.length !== b.runs.length)
-      return false;
-    if (a.ids.some((id, i) => id !== b.ids[i]))
-      return false;
-    return a.runs.every((r) => b.runs.some((o) => o.neg === r.neg && sameState(o.state, r.state)));
-  };
-  var marks = (size) => ({
-    has: new Float64Array(size),
-    seen: new Float64Array(size),
-    gen: 0
-  });
-
-  class Sim {
-    dots;
-    dotStart;
-    #marks;
-    constructor(dots, dotStart, marks) {
-      this.dots = dots;
-      this.dotStart = dotStart;
-      this.#marks = marks;
-    }
-    state() {
-      return new State(++this.#marks.gen);
-    }
-    done(state) {
-      state.ids = state.threads.map((n) => n.id).sort((a, b) => a - b);
-      if (state.match)
-        state.ids.unshift(MATCH.id);
-      return state;
-    }
-    #visit(state, node) {
-      const { seen } = this.#marks;
-      if (seen[node.id] === state.gen)
-        return false;
-      seen[node.id] = state.gen;
-      return true;
-    }
-    #addThread(state, node) {
-      const { has } = this.#marks;
-      if (has[node.id] === state.gen)
-        return false;
-      has[node.id] = state.gen;
-      state.threads.push(node);
-      return true;
-    }
-    restricted(i, top) {
-      return top && (this.dots || this.dotStart && i === 0);
-    }
-    add(state, node, i, top) {
-      switch (node.t) {
-        case "split":
-          if (!this.#visit(state, node))
-            return;
-          for (const o of node.out)
-            this.add(state, o, i, top);
-          return;
-        case "neg":
-          if (!this.#visit(state, node))
-            return;
-          const sub = this.state();
-          this.add(sub, node.sub, i, false);
-          this.done(sub);
-          return this.addRun(state, { t: "run", neg: node, state: sub }, i, top);
-        case "star":
-          if (this.restricted(i, top))
-            return;
-          if (this.#addThread(state, node))
-            this.add(state, node.next, i, top);
-          return;
-        case "match":
-          state.match = true;
-          return;
-        default:
-          this.#addThread(state, node);
-      }
-    }
-    addRun(state, run, i, top) {
-      for (const r of state.runs) {
-        if (r.neg === run.neg && sameState(r.state, run.state))
-          return;
-      }
-      state.runs.push(run);
-      if (!run.state.match) {
-        this.add(state, run.neg.next, i, top);
-      }
-    }
-    step(state, c, i, top) {
-      const next = this.state();
-      for (const th of state.threads) {
-        switch (th.t) {
-          case "lit":
-            if (litMatch(th, c)) {
-              this.add(next, th.next, i + 1, top);
-            }
-            break;
-          case "any":
-            if (!this.restricted(i, top))
-              this.add(next, th.next, i + 1, top);
-            break;
-          case "class":
-            if (!this.restricted(i, top) && th.re.test(c)) {
-              this.add(next, th.next, i + 1, top);
-            }
-            break;
-          case "star":
-            if (!this.restricted(i, top))
-              this.add(next, th, i + 1, top);
-        }
-      }
-      if (!this.restricted(i, top)) {
-        for (const run of state.runs) {
-          if (run.state.dead) {
-            this.addRun(next, run, i + 1, top);
-            continue;
-          }
-          const sub = this.step(run.state, c, i, false);
-          this.addRun(next, { t: "run", neg: run.neg, state: sub }, i + 1, top);
-        }
-      }
-      return this.done(next);
-    }
-  }
-  var stateKey = (state) => {
-    const ids = state.ids.join();
-    if (!state.runs.length)
-      return ids;
-    const runs = state.runs.map((r) => `${r.neg.id}(${stateKey(r.state)})`);
-    return `${ids}|${runs.sort().join("|")}`;
-  };
-  var DFA_BUDGET = 1 << 18;
-
-  class Dfa {
-    #start;
-    #states = new Map;
-    #size = 0;
-    #plain;
-    #dotStart;
-    #sim;
-    #dotSim;
-    constructor(start, marks) {
-      this.#start = start;
-      this.#sim = new Sim(false, false, marks);
-      this.#dotSim = new Sim(false, true, marks);
-    }
-    #make(state) {
-      return {
-        state,
-        match: state.match,
-        dead: state.dead,
-        next: new Map
-      };
-    }
-    #intern(state) {
-      const key = stateKey(state);
-      const found = this.#states.get(key);
-      if (found)
-        return found;
-      if (this.#size > DFA_BUDGET)
-        this.#clear();
-      const d = this.#make(state);
-      this.#states.set(key, d);
-      this.#size += key.length + 1;
-      return d;
-    }
-    #clear() {
-      this.#states.clear();
-      this.#size = 0;
-      this.#plain = undefined;
-      this.#dotStart = undefined;
-    }
-    start(dotStart) {
-      if (dotStart) {
-        if (this.#dotStart)
-          return this.#dotStart;
-        const state = this.#dotSim.state();
-        this.#dotSim.add(state, this.#start, 0, true);
-        return this.#dotStart = this.#make(this.#dotSim.done(state));
-      }
-      if (this.#plain)
-        return this.#plain;
-      const state = this.#sim.state();
-      this.#sim.add(state, this.#start, 0, true);
-      return this.#plain = this.#intern(this.#sim.done(state));
-    }
-    next(d, c) {
-      const code = c.charCodeAt(0);
-      const found = code < 128 ? undefined : d.next.get(c);
-      if (found)
-        return found;
-      const n = d === this.#dotStart ? this.#intern(this.#dotSim.step(d.state, c, 0, true)) : this.#intern(this.#sim.step(d.state, c, 1, true));
-      if (code < 128) {
-        if (!d.ascii) {
-          d.ascii = new Array(128);
-          this.#size += 128;
-        }
-        d.ascii[code] = n;
-      } else {
-        d.next.set(c, n);
-      }
-      this.#size++;
-      return n;
-    }
-  }
-  var linear = (start) => {
-    const nodes = [];
-    for (let n = start;n.t !== "match"; n = n.next) {
-      if (n.t === "split" || n.t === "neg")
-        return;
-      nodes.push(n);
-    }
-    return nodes;
-  };
-  var testLinear = (nodes, chars, start, end) => {
-    let ni = 0;
-    let ci = start;
-    let starNi = -1;
-    let starCi = 0;
-    while (ci < end) {
-      const n = nodes[ni];
-      if (n?.t === "star") {
-        starNi = ni++;
-        starCi = ci;
-        continue;
-      }
-      const c = chars[ci];
-      if (n && (n.t === "any" || n.t === "lit" && litMatch(n, c) || n.t === "class" && n.re.test(c))) {
-        ni++;
-        ci++;
-        continue;
-      }
-      if (starNi === -1)
-        return false;
-      ni = starNi + 1;
-      ci = ++starCi;
-    }
-    while (nodes[ni]?.t === "star")
-      ni++;
-    return ni === nodes.length;
-  };
-  var lengths = (items) => {
-    let min = 0;
-    let max = 0;
-    for (const it of items) {
-      const [lo, hi] = itemLengths(it);
-      min += lo;
-      max += hi;
-    }
-    return [min, max];
-  };
-  var itemLengths = (it) => {
-    if (it.t === "star")
-      return [0, Infinity];
-    if (it.t !== "ext")
-      return [1, 1];
-    if (it.type === "!")
-      return [0, Infinity];
-    const alts = it.alts.map(lengths);
-    const min = Math.min(...alts.map((a) => a[0]));
-    const max = Math.max(...alts.map((a) => a[1]));
-    const loop = max === 0 ? 0 : Infinity;
-    return it.type === "@" ? [min, max] : it.type === "?" ? [0, max] : it.type === "*" ? [0, loop] : [min, loop];
-  };
-  var hasAffix = (lits, chars, start) => {
-    for (let j = 0;j < lits.length; j++) {
-      if (!litMatch(lits[j], chars[start + j]))
-        return false;
-    }
-    return true;
-  };
-  var slashOrSurrogate = /[/\ud800-\udfff]/;
-  var surrogate = /[\ud800-\udfff]/;
-  var codePoints = (s) => surrogate.test(s) ? [...s] : s;
-  var noSlash = (s) => {
-    if (s.includes("/")) {
-      throw new Error("can only match a single path portion, got: " + s);
-    }
-  };
-
-  class Matcher {
-    pattern;
-    options;
-    #start;
-    #size;
-    #marks;
-    #dotsSim;
-    #literal;
-    #literalFold = false;
-    #literalRe;
-    #linear;
-    #wild = false;
-    #min = 0;
-    #max = Infinity;
-    #prefix = [];
-    #suffix = [];
-    #prefixStr;
-    #suffixStr;
-    #affix = false;
-    #dfa;
-    #form;
-    constructor(pattern, options = {}) {
-      if (pattern.includes("/")) {
-        throw new Error("can only match a single path portion, got pattern: " + pattern);
-      }
-      this.pattern = pattern;
-      this.options = options;
-      const { nocase = false, noext = false, normalize: n } = options;
-      this.#form = n === true ? "NFC" : n || undefined;
-      const literal = /^[?*+@]\(\)$/.test(pattern);
-      const toks = tokenize(pattern, nocase, noext || literal, this.#form, options.rangeMark);
-      let [items] = build(toks, pair(toks), 0, toks.length, true);
-      if (this.#form)
-        items = normalize(items, this.#form);
-      const [start, size] = compile(items, nocase);
-      this.#start = start;
-      this.#size = size;
-      if (items.every((it) => it.t === "lit")) {
-        this.#literal = items.map((it) => it.ch).join("");
-        this.#literalFold = nocase;
-      } else {
-        const lit = (it) => it.t !== "lit" ? undefined : nocase ? { ch: it.ch, re: foldRe(it.ch) } : { ch: it.ch };
-        for (const it of items) {
-          const l = lit(it);
-          if (!l)
-            break;
-          this.#prefix.push(l);
-        }
-        for (let j = items.length - 1;j >= 0; j--) {
-          const l = lit(items[j]);
-          if (!l)
-            break;
-          this.#suffix.unshift(l);
-        }
-        this.#affix = !!(this.#prefix.length || this.#suffix.length);
-        if (!nocase) {
-          this.#prefixStr = this.#prefix.map((l) => l.ch).join("");
-          this.#suffixStr = this.#suffix.map((l) => l.ch).join("");
-        }
-        this.#linear = linear(this.#start)?.slice(this.#prefix.length, -this.#suffix.length || undefined);
-        this.#wild = !!this.#linear?.every((n) => n.t === "star" || n.t === "any");
-        const [min, max] = lengths(items);
-        this.#min = min;
-        this.#max = max;
-      }
-    }
-    test(s) {
-      if (this.#form) {
-        noSlash(s);
-        return this.#test(s.normalize(this.#form));
-      }
-      if (slashOrSurrogate.test(s)) {
-        noSlash(s);
-        return this.#test(s, [...s]);
-      }
-      return this.#test(s, s);
-    }
-    testUnchecked(s) {
-      return this.#test(this.#form ? s.normalize(this.#form) : s);
-    }
-    #test(s, chars) {
-      if (this.#literal !== undefined) {
-        return this.#literalFold ? (this.#literalRe ??= newFoldRe(this.#literal)).test(s) : s === this.#literal;
-      }
-      const min = this.#min;
-      const max = this.#max;
-      if (chars === undefined) {
-        const most = s.length;
-        const least = most + 1 >> 1;
-        if (most < min || least > max)
-          return false;
-        if (least < min || most > max)
-          chars = codePoints(s);
-      }
-      if (chars !== undefined && (chars.length < min || chars.length > max)) {
-        return false;
-      }
-      const prefix = this.#prefix.length;
-      if (this.#affix) {
-        if (this.#prefixStr !== undefined && this.#suffixStr !== undefined) {
-          if (!s.startsWith(this.#prefixStr) || !s.endsWith(this.#suffixStr)) {
-            return false;
-          }
-        } else {
-          chars ??= codePoints(s);
-          const end = chars.length - this.#suffix.length;
-          if (!hasAffix(this.#prefix, chars, 0) || !hasAffix(this.#suffix, chars, end)) {
-            return false;
-          }
-        }
-      }
-      const dotStart = !this.options.dot && s.startsWith(".");
-      if (this.#linear) {
-        if (s === "." || s === "..")
-          return false;
-        if (dotStart && !prefix)
-          return false;
-        if (this.#wild)
-          return true;
-        chars ??= codePoints(s);
-        const end = chars.length - this.#suffix.length;
-        return testLinear(this.#linear, chars, prefix, end);
-      }
-      chars ??= codePoints(s);
-      if (s === "." || s === "..") {
-        this.#marks ??= marks(this.#size);
-        const sim = this.#dotsSim ??= new Sim(true, false, this.#marks);
-        const start = sim.state();
-        sim.add(start, this.#start, 0, true);
-        let state = sim.done(start);
-        for (let i = 0;i < chars.length; i++) {
-          state = sim.step(state, chars[i], i, true);
-        }
-        return state.match;
-      }
-      this.#marks ??= marks(this.#size);
-      const dfa = this.#dfa ??= new Dfa(this.#start, this.#marks);
-      let d = dfa.start(dotStart);
-      const str = chars === s;
-      for (let i = 0;i < chars.length; i++) {
-        if (d.dead)
-          return false;
-        const code = str ? s.charCodeAt(i) : chars[i].charCodeAt(0);
-        d = d.ascii?.[code] ?? dfa.next(d, chars[i]);
-      }
-      return d.match;
-    }
-    toString() {
-      return show(this.#start);
-    }
-  }
-  exports.Matcher = Matcher;
-});
-
-// node_modules/minimatch/dist/commonjs/assert-valid-pattern.js
-var require_assert_valid_pattern = __commonJS(function(exports) {
-  Object.defineProperty(exports, "__esModule", { value: true });
-  exports.assertValidPattern = undefined;
   var MAX_PATTERN_LENGTH = 1024 * 64;
   var assertValidPattern = (pattern) => {
     if (typeof pattern !== "string") {
@@ -24000,256 +23250,9 @@ var require_assert_valid_pattern = __commonJS(function(exports) {
       throw new TypeError("pattern is too long");
     }
   };
-  exports.assertValidPattern = assertValidPattern;
-});
-
-// node_modules/minimatch/dist/commonjs/escape.js
-var require_escape = __commonJS(function(exports) {
-  Object.defineProperty(exports, "__esModule", { value: true });
-  exports.escape = undefined;
-  var escape = (s, { windowsPathsNoEscape = false, magicalBraces = false } = {}) => {
-    const e = magicalBraces ? windowsPathsNoEscape ? s.replace(/[?*()[\]{}]/g, "[$&]") : s.replace(/[?*()[\]\\{}]/g, "\\$&") : windowsPathsNoEscape ? s.replace(/[?*()[\]]/g, "[$&]") : s.replace(/[?*()[\]\\]/g, "\\$&");
-    const c = e.charAt(0);
-    if (c === "#") {
-      return (windowsPathsNoEscape ? "[#]" : "\\#") + e.slice(1);
-    }
-    if (c === "!") {
-      return (windowsPathsNoEscape ? "@(!)" : "\\!") + e.slice(1);
-    }
-    return e;
-  };
-  exports.escape = escape;
-});
-
-// node_modules/minimatch/dist/commonjs/unescape.js
-var require_unescape = __commonJS(function(exports) {
-  Object.defineProperty(exports, "__esModule", { value: true });
-  exports.unescape = undefined;
-  var unescape = (s, { windowsPathsNoEscape = false, magicalBraces = true } = {}) => {
-    if (windowsPathsNoEscape && s.startsWith("@(!)")) {
-      return "!" + (0, exports.unescape)(s.slice(4), { windowsPathsNoEscape, magicalBraces });
-    }
-    if (magicalBraces) {
-      return windowsPathsNoEscape ? s.replace(/\[([^/\\])\]/g, "$1") : s.replace(/((?!\\).|^)\[([^/\\])\]/g, "$1$2").replace(/\\([^/])/g, "$1");
-    }
-    return windowsPathsNoEscape ? s.replace(/\[([^/\\{}])\]/g, "$1") : s.replace(/((?!\\).|^)\[([^/\\{}])\]/g, "$1$2").replace(/\\([^/{}])/g, "$1");
-  };
-  exports.unescape = unescape;
-});
-
-// node_modules/minimatch/dist/commonjs/index.js
-var require_commonjs6 = __commonJS(function(exports) {
-  Object.defineProperty(exports, "__esModule", { value: true });
-  exports.unescape = exports.escape = exports.Minimatch = exports.match = exports.braceExpand = exports.defaults = exports.filter = exports.GLOBSTAR = exports.sep = exports.minimatch = undefined;
-  var brace_expansion_1 = require_commonjs4();
-  var nonrecursive_glob_match_1 = require_commonjs5();
-  var assert_valid_pattern_js_1 = require_assert_valid_pattern();
-  var escape_js_1 = require_escape();
-  var unescape_js_1 = require_unescape();
-  var DEFAULT_BRACE_EXPAND_MAX = 1e5;
-  var DEFAULT_GLOB_STAR_RECURSION_MAX = 200;
-  var AWE_KEY = "allowWindow" + "sEscape";
-  var minimatch = (p, pattern, options) => {
-    (0, assert_valid_pattern_js_1.assertValidPattern)(pattern);
-    if (!options?.nocomment && pattern.charAt(0) === "#") {
-      return false;
-    }
-    return cachedMinimatch(pattern, options).match(p);
-  };
-  exports.minimatch = minimatch;
-  var cache = new Map;
-  var oldCache = new Map;
-  var cacheSize = 0;
-  var cacheTotalWeight = 0;
-  var cacheMax = 256;
-  var cacheMaxWeight = 1 << 15;
-  var cacheMaxEntryWeight = 1 << 12;
-  var cacheWeight = (mm) => {
-    let w = mm.pattern.length;
-    for (const s of mm.globSet) {
-      w += s.length + 1;
-      if (w > cacheMaxEntryWeight)
-        break;
-    }
-    return w;
-  };
-  var tri = (v) => v === undefined ? 0 : v ? 2 : 1;
-  var booleanWeights = new Map(Object.keys({
-    nobrace: 0,
-    nocomment: 0,
-    nonegate: 0,
-    noglobstar: 0,
-    noext: 0,
-    nonull: 0,
-    partial: 0,
-    dot: 0,
-    nocase: 0,
-    nocaseMagicOnly: 0,
-    magicalBraces: 0,
-    matchBase: 0,
-    flipNegate: 0,
-    preserveMultipleSlashes: 0,
-    windowsNoMagicRoot: 0
-  }).map((k, i) => [k, 24 * 3 ** i]));
-  var optionsKey = (o) => {
-    let n = 0;
-    let wpe = false;
-    for (const k in o) {
-      const v = o[k];
-      switch (k) {
-        case "windowsPathsNoEscape":
-          if (v)
-            wpe = true;
-          break;
-        case AWE_KEY:
-          if (v === false)
-            wpe = true;
-          break;
-        case "platform": {
-          const p = v || defaultPlatform;
-          if (p === defaultPlatform)
-            break;
-          if (p === "darwin")
-            n += 3;
-          else if (p === "win32")
-            n += 6;
-          else if (p === "linux")
-            n += 9;
-          else
-            return JSON.stringify(o);
-          break;
-        }
-        case "optimizationLevel":
-          if (v === undefined)
-            break;
-          n += v >= 2 ? 1 : v >= 1 ? 0 : 2;
-          break;
-        case "braceExpandMax":
-          if (v !== undefined && v !== DEFAULT_BRACE_EXPAND_MAX) {
-            return JSON.stringify(o);
-          }
-          break;
-        case "maxGlobstarRecursion":
-          if (v !== undefined && v !== DEFAULT_GLOB_STAR_RECURSION_MAX) {
-            return JSON.stringify(o);
-          }
-          break;
-        case "normalize":
-          if (v !== undefined)
-            return JSON.stringify(o);
-          break;
-        default:
-          n += (booleanWeights.get(k) ?? 0) * tri(v);
-      }
-    }
-    return wpe ? n + 12 : n;
-  };
-  var copyOptions = (o) => {
-    const copy = {};
-    for (const k in o)
-      copy[k] = o[k];
-    return copy;
-  };
-  var cachedMinimatch = (pattern, options) => {
-    const key = options ? optionsKey(options) : 0;
-    let mm = cache.get(key)?.get(pattern);
-    if (mm)
-      return mm;
-    mm = oldCache.get(key)?.get(pattern) ?? new Minimatch(pattern, copyOptions(options));
-    const weight = cacheWeight(mm);
-    if (weight > cacheMaxEntryWeight)
-      return mm;
-    if (cacheSize >= cacheMax || cacheTotalWeight + weight > cacheMaxWeight) {
-      oldCache = cache;
-      cache = new Map;
-      cacheSize = 0;
-      cacheTotalWeight = 0;
-    }
-    let byPattern = cache.get(key);
-    if (!byPattern)
-      cache.set(key, byPattern = new Map);
-    byPattern.set(pattern, mm);
-    cacheSize++;
-    cacheTotalWeight += weight;
-    return mm;
-  };
-  var defaultPlatform = typeof process === "object" && process ? process.env?.__MINIMATCH_TESTING_PLATFORM__ || process.platform : "posix";
-  var path = {
-    win32: { sep: "\\" },
-    posix: { sep: "/" }
-  };
-  exports.sep = defaultPlatform === "win32" ? path.win32.sep : path.posix.sep;
-  exports.minimatch.sep = exports.sep;
-  exports.GLOBSTAR = Symbol("globstar **");
-  exports.minimatch.GLOBSTAR = exports.GLOBSTAR;
-  var filter = (pattern, options) => {
-    let mm;
-    return (p) => (mm ??= cachedMinimatch(pattern, options)).match(p);
-  };
-  exports.filter = filter;
-  exports.minimatch.filter = exports.filter;
-  var ext = (a, b = {}) => Object.assign({}, a, b);
-  var defaults = (def) => {
-    if (!def || typeof def !== "object" || !Object.keys(def).length) {
-      return exports.minimatch;
-    }
-    const orig = exports.minimatch;
-    const m = (p, pattern, options = {}) => orig(p, pattern, ext(def, options));
-    return Object.assign(m, {
-      Minimatch: class Minimatch extends orig.Minimatch {
-        constructor(pattern, options = {}) {
-          super(pattern, ext(def, options));
-        }
-        static defaults(options) {
-          return orig.defaults(ext(def, options)).Minimatch;
-        }
-      },
-      unescape: (s, options = {}) => orig.unescape(s, ext(def, options)),
-      escape: (s, options = {}) => orig.escape(s, ext(def, options)),
-      filter: (pattern, options = {}) => orig.filter(pattern, ext(def, options)),
-      defaults: (options) => orig.defaults(ext(def, options)),
-      braceExpand: (pattern, options = {}) => orig.braceExpand(pattern, ext(def, options)),
-      match: (list, pattern, options = {}) => orig.match(list, pattern, ext(def, options)),
-      sep: orig.sep,
-      GLOBSTAR: exports.GLOBSTAR
-    });
-  };
-  exports.defaults = defaults;
-  exports.minimatch.defaults = exports.defaults;
-  var braceExpand = (pattern, options = {}) => {
-    (0, assert_valid_pattern_js_1.assertValidPattern)(pattern);
-    if (options.nobrace || !/\{(?:(?!\{).)*\}/.test(pattern)) {
-      return [pattern];
-    }
-    let p = pattern.replace(/\\\\/g, "\\\\\\\\");
-    if (options.windowsPathsNoEscape || options[AWE_KEY] === false) {
-      p = p.replace(/\[([{}])\]/g, "[\\$1]");
-    }
-    return (0, brace_expansion_1.expand)(p, { max: options.braceExpandMax });
-  };
-  exports.braceExpand = braceExpand;
-  exports.minimatch.braceExpand = exports.braceExpand;
-  var RANGE_MIN = 100;
-  var rangeRe = /(?<![\\$])\{(-?\d+)\.\.(-?\d+)\}/g;
-  var inRepeatOrNegExt = (portion, mark) => {
-    const stack = [];
-    for (let i = 0;i < portion.length; i++) {
-      const c = portion.charAt(i);
-      if (c === "\\") {
-        i++;
-      } else if (c === mark) {
-        if (stack.some((t) => t !== "@" && t !== "?"))
-          return true;
-      } else if (portion.charAt(i + 1) === "(" && "!?+*@".includes(c)) {
-        stack.push(c);
-        i++;
-      } else if (c === ")") {
-        stack.pop();
-      }
-    }
-    return false;
-  };
-  var match = (list, pattern, options = {}) => {
+  var SUBPARSE = Symbol("subparse");
+  minimatch.makeRe = (pattern, options) => new Minimatch(pattern, options || {}).makeRe();
+  minimatch.match = (list, pattern, options = {}) => {
     const mm = new Minimatch(pattern, options);
     list = list.filter((f) => mm.match(f));
     if (mm.options.nonull && !list.length) {
@@ -24257,256 +23260,32 @@ var require_commonjs6 = __commonJS(function(exports) {
     }
     return list;
   };
-  exports.match = match;
-  exports.minimatch.match = exports.match;
-  var globMagic = /[?*]|[+@!]\(.*?\)|\[|\]/;
-  var classEnd = (pattern, start) => {
-    let i = start + 1;
-    if (pattern.charAt(i) === "!" || pattern.charAt(i) === "^")
-      i++;
-    let sawStart = false;
-    for (;i < pattern.length; i++) {
-      const c = pattern.charAt(i);
-      if (c === "]" && sawStart)
-        return i;
-      sawStart = true;
-      if (c === "\\")
-        i++;
-    }
-    return -1;
-  };
-  var literal = (pattern, noext) => {
-    if (!noext && (pattern === "+()" || pattern === "@()"))
-      return pattern;
-    let lit = "";
-    for (let i = 0;i < pattern.length; i++) {
-      const c = pattern.charAt(i);
-      if (c === "\\") {
-        lit += pattern.charAt(++i) || c;
-      } else if (c === "*" || c === "?") {
-        return;
-      } else if (c === "[") {
-        const close = classEnd(pattern, i);
-        if (close === -1) {
-          lit += c;
-          continue;
-        }
-        let body = pattern.slice(i + 1, close);
-        if (body.startsWith("\\"))
-          body = body.slice(1);
-        if ([...body].length !== 1 || "!^".includes(pattern.charAt(i + 1))) {
-          return;
-        }
-        lit += body;
-        i = close;
-      } else if (!noext && "+@!".includes(c) && pattern.charAt(i + 1) === "(" && pattern.includes(")", i + 2)) {
-        return;
-      } else {
-        lit += c;
-      }
-    }
-    return lit;
-  };
-  var MAX_EXTGLOBS = 256;
-  var extglobCount = (pattern) => {
-    let n = 0;
-    for (let i = 0;i < pattern.length - 1; i++) {
-      const c = pattern.charAt(i);
-      if (c === "\\") {
-        i++;
-      } else if ("+@!?*".includes(c) && pattern.charAt(i + 1) === "(") {
-        n++;
-        i++;
-      }
-    }
-    return n;
-  };
-  var assertValidExtglobs = (pattern) => {
-    if (extglobCount(pattern) > MAX_EXTGLOBS) {
-      throw new TypeError("pattern has too many extglobs");
-    }
-  };
-  var extSafe = (pattern) => {
-    if (/^[?*+@]\(\)$/.test(pattern) || pattern.includes("[:"))
-      return false;
-    let depth = 0;
-    for (let i = 0;i < pattern.length; i++) {
-      const c = pattern.charAt(i);
-      if (c === "\\") {
-        if (++i === pattern.length)
-          return false;
-      } else if (c === "[") {
-        const close = classEnd(pattern, i);
-        if (close !== -1)
-          i = close;
-      } else if ("+@!?*".includes(c) && pattern.charAt(i + 1) === "(") {
-        depth++;
-        i++;
-      } else if (c === ")") {
-        if (!depth--)
-          return false;
-      } else if (c === "|" && !depth) {
-        return false;
-      }
-    }
-    return !depth;
-  };
-  var lastSplit;
-  var lastChecked;
-  var portionMatch = (p, f) => typeof p === "string" ? f === p : f !== "" && p.testUnchecked(f);
-  var endIndex = (p, last, lastStart, prev, prevStart) => portionMatch(p, last) ? lastStart : prev !== undefined && portionMatch(p, prev) ? prevStart : -1;
-  var isDots = (p) => p === "." || p === "..";
-  var isDrive = (p) => typeof p === "string" && /^[a-z]:$/i.test(p);
-  var isLongUNC = (p) => typeof p === "string" && /^unc$/i.test(p);
-  var uncHost = (p) => {
-    if (p[0] !== "" || p[1] !== "")
-      return -1;
-    const h = p[2] !== "?" ? 2 : isLongUNC(p[3]) ? 4 : -1;
-    const host = p[h];
-    const share = p[h + 1];
-    return h !== -1 && host !== undefined && host !== "" && host !== exports.GLOBSTAR && share !== undefined && share !== "" && share !== exports.GLOBSTAR ? h : -1;
-  };
-  var walkable = (p, dot) => !isDots(p) && (dot || !p.startsWith("."));
-  var dotPortion = (f, start, end, dot, sep) => {
-    for (let k = start;k < end; ) {
-      if (f.charCodeAt(k) === 46) {
-        if (!dot)
-          return true;
-        const n = f.charCodeAt(k + 1) === 46 ? k + 2 : k + 1;
-        if (n >= end || isSep(f.charCodeAt(n), sep))
-          return true;
-      }
-      const s = nextSep(f, k, sep);
-      if (s === -1)
-        return false;
-      k = s + 1;
-      while (k < end && isSep(f.charCodeAt(k), sep))
-        k++;
-    }
-    return false;
-  };
-  var isSep = (c, sep) => sep === "/" ? c === 47 : sep === "\\" ? c === 92 : c === 47 || c === 92;
-  var nextSep = (f, from, sep) => {
-    if (sep !== "both")
-      return f.indexOf(sep, from);
-    const s = f.indexOf("/", from);
-    const b = f.indexOf("\\", from);
-    return s === -1 ? b : b === -1 ? s : Math.min(s, b);
-  };
-  var lastSep = (f, from, sep) => sep !== "both" ? f.lastIndexOf(sep, from) : Math.max(f.lastIndexOf("/", from), f.lastIndexOf("\\", from));
-  var PENDING = {};
+  var globUnescape = (s) => s.replace(/\\(.)/g, "$1");
+  var charUnescape = (s) => s.replace(/\\([^-\]])/g, "$1");
+  var regExpEscape = (s) => s.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, "\\$&");
+  var braExpEscape = (s) => s.replace(/[[\]\\]/g, "\\$&");
 
   class Minimatch {
-    options;
-    set;
-    pattern;
-    windowsPathsNoEscape;
-    nonegate;
-    negate;
-    comment;
-    empty;
-    preserveMultipleSlashes;
-    partial;
-    globSet;
-    globParts;
-    nocase;
-    isWindows;
-    platform;
-    windowsNoMagicRoot;
-    maxGlobstarRecursion;
-    #endCheck;
-    #literalCheck;
-    #level2;
-    #form;
-    #literals = [];
-    #shapes = [];
-    #endRows = [];
-    #matchers = new Map;
-    #pending = false;
-    #rangeMark;
-    #globstarParts = new WeakMap;
-    constructor(pattern, options = {}) {
-      (0, assert_valid_pattern_js_1.assertValidPattern)(pattern);
-      options = options || {};
+    constructor(pattern, options) {
+      assertValidPattern(pattern);
+      if (!options)
+        options = {};
       this.options = options;
-      this.maxGlobstarRecursion = options.maxGlobstarRecursion ?? DEFAULT_GLOB_STAR_RECURSION_MAX;
+      this.maxGlobstarRecursion = options.maxGlobstarRecursion !== undefined ? options.maxGlobstarRecursion : 200;
+      this.set = [];
       this.pattern = pattern;
-      this.platform = options.platform || defaultPlatform;
-      this.isWindows = this.platform === "win32";
-      this.windowsPathsNoEscape = !!options.windowsPathsNoEscape || options[AWE_KEY] === false;
+      this.windowsPathsNoEscape = !!options.windowsPathsNoEscape || options.allowWindowsEscape === false;
       if (this.windowsPathsNoEscape) {
         this.pattern = this.pattern.replace(/\\/g, "/");
       }
-      this.preserveMultipleSlashes = !!options.preserveMultipleSlashes;
+      this.regexp = null;
       this.negate = false;
-      this.nonegate = !!options.nonegate;
       this.comment = false;
       this.empty = false;
       this.partial = !!options.partial;
-      this.nocase = !!this.options.nocase;
-      this.windowsNoMagicRoot = options.windowsNoMagicRoot !== undefined ? options.windowsNoMagicRoot : !!(this.isWindows && this.nocase);
-      this.globSet = [];
-      this.globParts = [];
-      this.set = [];
-      this.#endCheck = !this.preserveMultipleSlashes;
-      this.#level2 = (options.optimizationLevel ?? 1) >= 2;
-      const n = options.normalize;
-      this.#form = n === true ? "NFC" : n || undefined;
       this.make();
-      const drives = this.set.map((row) => this.#rootIndex(row));
-      this.#endRows = this.set.map((row, r) => this.#endCheck && row.length - 1 > drives[r]);
-      this.#literals = this.set.map((row, r) => {
-        const end = this.#endRows[r] ? row.length - 1 : row.length;
-        const lits = row.slice(drives[r] + 1, end).filter((p) => typeof p === "string" && !!p);
-        return [...new Set(lits)];
-      });
-      this.#literalCheck = this.#literals.some((l) => l.length);
-      this.#shapes = this.set.map((row, r) => {
-        const [p0, p1, p2] = row;
-        if (this.#endRows[r] && row.length === 2) {
-          if (p0 === exports.GLOBSTAR && p1 !== exports.GLOBSTAR)
-            return "tail";
-        }
-        if (this.#endRows[r] && options.matchBase && row.length === 1 && p0 !== exports.GLOBSTAR && p0 !== "") {
-          return "base";
-        }
-        if (!this.#endCheck || drives[r] !== -1)
-          return;
-        if (row.length === 3 && p0 === exports.GLOBSTAR && p2 === exports.GLOBSTAR && p1 !== exports.GLOBSTAR && p1 !== "" && this.maxGlobstarRecursion > 0) {
-          return "mid";
-        }
-        if (row.length === 2 && p1 === exports.GLOBSTAR && p0 !== exports.GLOBSTAR && p0 !== "") {
-          return "head";
-        }
-        return;
-      });
     }
-    #norm(p) {
-      return this.#form ? p.normalize(this.#form) : p;
-    }
-    #rootIndex(row) {
-      if (!this.isWindows)
-        return -1;
-      if (isDrive(row[0]))
-        return 0;
-      const uncDrive = row[0] === "" && row[1] === "" && row[2] === "?" && isDrive(row[3]);
-      if (uncDrive)
-        return 3;
-      const h = uncHost(row);
-      return h === -1 ? -1 : h + 1;
-    }
-    hasMagic() {
-      if (this.options.magicalBraces && this.set.length > 1) {
-        return true;
-      }
-      for (const pattern of this.set) {
-        for (const part of pattern) {
-          if (typeof part !== "string")
-            return true;
-        }
-      }
-      return false;
-    }
+    debug() {}
     make() {
       const pattern = this.pattern;
       const options = this.options;
@@ -24519,491 +23298,20 @@ var require_commonjs6 = __commonJS(function(exports) {
         return;
       }
       this.parseNegate();
-      this.globSet = [...new Set(this.#expandBraces())];
-      const rawGlobParts = this.globSet.map((s) => this.#slashSplit(s));
-      this.globParts = this.preprocess(rawGlobParts);
-      this.#pending = true;
-      let set = this.globParts.map((s, _2, __) => {
-        if (this.isWindows && this.windowsNoMagicRoot) {
-          const n = s[2] === "?" && isLongUNC(s[3]) ? 6 : 4;
-          const isUNC = s[0] === "" && s[1] === "" && (s[2] === "?" || !globMagic.test(s[2])) && s.slice(3, n).every((p) => !globMagic.test(p));
-          const isDrive = /^[a-z]:/i.test(s[0]);
-          if (isUNC) {
-            return [
-              ...s.slice(0, n).map((p) => this.#norm(p)),
-              ...s.slice(n).map((ss) => this.parse(ss))
-            ];
-          } else if (isDrive) {
-            return [
-              this.#norm(s[0]),
-              ...s.slice(1).map((ss) => this.parse(ss))
-            ];
-          }
-        }
-        return s.map((ss) => this.parse(ss));
-      });
-      this.set = set.filter((s) => s.indexOf(false) === -1);
-      if (this.isWindows) {
-        for (let i = 0;i < this.set.length; i++) {
-          const p = this.set[i];
-          if (p[0] === "" && p[1] === "" && this.globParts[i][2] === "?" && (isDrive(p[3]) || isLongUNC(this.globParts[i][3]))) {
-            if (isLongUNC(this.globParts[i][3]))
-              p[3] = "UNC";
-            p[2] = "?";
-          }
-        }
-      }
-      if (!options.noext)
-        this.mergeRows();
-      this.#pending = false;
-      this.set.forEach((row, i) => {
-        for (let k = 0;k < row.length; k++) {
-          if (row[k] === PENDING) {
-            row[k] = this.parse(this.globParts[i][k]);
-          }
-        }
-      });
-    }
-    mergeRows() {
-      let merged = true;
-      while (merged) {
-        merged = false;
-        if (this.set.length < 2)
-          return;
-        let keys = this.#mergeKeys();
-        const len = Math.max(0, ...this.set.map((r) => r.length));
-        for (let k = 0;k < len; k++) {
-          const groups = new Map;
-          const R = this.set.length + 1;
-          this.set.forEach((row, i) => {
-            if (!(row[k] instanceof nonrecursive_glob_match_1.Matcher || row[k] === PENDING) || !extSafe(this.globParts[i][k])) {
-              return;
-            }
-            const { pre, suf } = keys[i];
-            const key = pre[k] * R + suf[k + 1];
-            const g = groups.get(key);
-            if (g)
-              g.push(i);
-            else
-              groups.set(key, [i]);
-          });
-          const drop = new Set;
-          for (const g of groups.values()) {
-            if (g.length < 2)
-              continue;
-            const [first, ...rest] = g;
-            const alts = g.map((i) => this.globParts[i][k]);
-            const glob = `@(${alts.join("|")})`;
-            if (extglobCount(glob) > MAX_EXTGLOBS)
-              continue;
-            this.globParts[first][k] = glob;
-            this.set[first][k] = this.parse(glob);
-            for (const i of rest)
-              drop.add(i);
-          }
-          if (drop.size) {
-            merged = true;
-            this.set = this.set.filter((_2, i) => !drop.has(i));
-            this.globParts = this.globParts.filter((_2, i) => !drop.has(i));
-            if (this.set.length < 2)
-              return;
-            keys = this.#mergeKeys();
-          }
-        }
-      }
-    }
-    #mergeKeys() {
-      const partIds = new Map;
-      const ids = this.globParts.map((parts) => parts.map((s) => {
-        let id = partIds.get(s);
-        if (id === undefined)
-          partIds.set(s, id = partIds.size);
-        return id;
-      }));
-      const P = partIds.size;
-      const len = Math.max(0, ...ids.map((r) => r.length));
-      const keys = ids.map((r) => ({
-        pre: [0],
-        suf: new Array(r.length + 1).fill(0)
-      }));
-      for (let k = 0;k < len; k++) {
-        const m = new Map;
-        ids.forEach((r, i) => {
-          if (k >= r.length)
-            return;
-          const { pre } = keys[i];
-          const key = pre[k] * P + r[k];
-          let id = m.get(key);
-          if (id === undefined)
-            m.set(key, id = m.size + 1);
-          pre.push(id);
-        });
-      }
-      for (let k = len - 1;k >= 0; k--) {
-        const m = new Map;
-        ids.forEach((r, i) => {
-          if (k >= r.length)
-            return;
-          const { suf } = keys[i];
-          const key = suf[k + 1] * P + r[k];
-          let id = m.get(key);
-          if (id === undefined)
-            m.set(key, id = m.size + 1);
-          suf[k] = id;
-        });
-      }
-      return keys;
-    }
-    preprocess(globParts) {
-      if (this.options.noglobstar) {
-        for (const partset of globParts) {
-          for (let j = 0;j < partset.length; j++) {
-            if (partset[j] === "**") {
-              partset[j] = "*";
-            }
-          }
-        }
-      }
-      const { optimizationLevel = 1 } = this.options;
-      if (optimizationLevel >= 2) {
-        globParts = this.firstPhasePreProcess(globParts);
-        globParts = this.secondPhasePreProcess(globParts);
-      } else if (optimizationLevel >= 1) {
-        globParts = this.levelOneOptimize(globParts);
-      } else {
-        globParts = this.adjascentGlobstarOptimize(globParts);
-      }
-      return globParts;
-    }
-    adjascentGlobstarOptimize(globParts) {
-      return globParts.map((parts) => {
-        let gs = -1;
-        while ((gs = parts.indexOf("**", gs + 1)) !== -1) {
-          let i = gs;
-          while (parts[i + 1] === "**") {
-            i++;
-          }
-          if (i !== gs) {
-            parts.splice(gs, i - gs);
-          }
-        }
-        return parts;
-      });
-    }
-    levelOneOptimize(globParts) {
-      return globParts.map((parts) => {
-        const root = this.#rootIndex(parts) + 1;
-        parts = parts.reduce((set, part) => {
-          const prev = set[set.length - 1];
-          if (part === "**" && prev === "**") {
-            return set;
-          }
-          if (part === "..") {
-            if (set.length > root && prev && prev !== ".." && prev !== "." && prev !== "**") {
-              set.pop();
-              return set;
-            }
-          }
-          set.push(part);
-          return set;
-        }, []);
-        return parts.length === 0 ? [""] : parts;
-      });
-    }
-    #canMatch(f) {
-      const sep = !this.isWindows || !f.includes("\\") ? "/" : f.includes("/") ? "both" : "\\";
-      let ends = this.#endCheck ? 0 : -1;
-      let last = "";
-      let lastStart = 0;
-      let prev;
-      let prevStart = 0;
-      const dot = !!this.options.dot;
-      ROWS:
-        for (let r = 0;r < this.set.length; r++) {
-          const row = this.set[r];
-          const p = row[row.length - 1];
-          let end = ends !== -1 && this.#endRows[r] && p !== exports.GLOBSTAR;
-          if (end && ends === 0) {
-            const i = lastSep(f, f.length, sep);
-            lastStart = i + 1;
-            last = f.slice(lastStart);
-            if (last === "" && i >= 0) {
-              let j = i;
-              while (j > 0 && isSep(f.charCodeAt(j - 1), sep))
-                j--;
-              prevStart = j === 0 ? 0 : lastSep(f, j - 1, sep) + 1;
-              prev = f.slice(prevStart, j);
-            }
-            const resolves = this.#level2 && (isDots(last) || last === "" && prev !== undefined && isDots(prev));
-            ends = resolves ? -1 : 1;
-            end = !resolves;
-          }
-          let tailStart = -1;
-          if (end && typeof p === "string") {
-            tailStart = endIndex(p, last, lastStart, prev, prevStart);
-            if (tailStart === -1)
-              continue;
-          }
-          if (this.#literalCheck) {
-            for (const l of this.#literals[r]) {
-              if (!f.includes(l))
-                continue ROWS;
-            }
-          }
-          if (end && typeof p === "object") {
-            tailStart = endIndex(p, last, lastStart, prev, prevStart);
-            if (tailStart === -1)
-              continue;
-          }
-          const shape = this.#shapes[r];
-          if (shape === "base" && end)
-            return "yes";
-          if (shape === "tail" && end) {
-            if (this.#level2 && dotPortion(f, 0, tailStart, true, sep)) {
-              return "maybe";
-            }
-            if (!dotPortion(f, 0, tailStart, dot, sep))
-              return "yes";
-            continue;
-          }
-          if (shape === "mid" || shape === "head") {
-            const m = this.#walk(f, row, shape === "head", dot, sep);
-            if (m !== "no")
-              return m;
-            continue;
-          }
-          return "maybe";
-        }
-      return "no";
-    }
-    #matchShape(file, row, shape) {
-      const dot = !!this.options.dot;
-      const n = file.length;
-      if (shape === "head") {
-        if (n < 2 || !portionMatch(row[0], file[0])) {
-          return false;
-        }
-        for (let i = 1;i < n; i++)
-          if (!walkable(file[i], dot))
-            return false;
-        return true;
-      }
-      const x = row[1];
-      if (shape === "tail") {
-        let t = n - 1;
-        if (!portionMatch(x, file[t])) {
-          if (file[t] !== "" || n === 1 || !portionMatch(x, file[--t])) {
-            return false;
-          }
-        }
-        for (let i = 0;i < t; i++)
-          if (!walkable(file[i], dot))
-            return false;
-        return true;
-      }
-      for (let k = 0;k < n; k++) {
-        if (portionMatch(x, file[k]) && k + 1 < n) {
-          let i = k + 1;
-          while (i < n && walkable(file[i], dot))
-            i++;
-          if (i === n)
-            return true;
-        }
-        if (!walkable(file[k], dot))
-          return false;
-      }
-      return false;
-    }
-    #walk(f, row, head, dot, sep) {
-      if (this.#level2 && dotPortion(f, 0, f.length, true, sep))
-        return "maybe";
-      const x = row[head ? 0 : 1];
-      let s = 0;
-      for (let e = nextSep(f, s, sep);e !== -1; e = nextSep(f, s, sep)) {
-        let next = e + 1;
-        while (next < f.length && isSep(f.charCodeAt(next), sep))
-          next++;
-        const hit = typeof x === "string" ? e - s === x.length && f.startsWith(x, s) : e > s && x.testUnchecked(f.slice(s, e));
-        if (hit && !dotPortion(f, next, f.length, dot, sep))
-          return "yes";
-        if (head || dotPortion(f, s, next, dot, sep))
-          return "no";
-        s = next;
-      }
-      return "no";
-    }
-    #cachedSplit(f) {
-      const last = lastSplit;
-      return last?.f === f && last.isWindows === this.isWindows && last.preserveMultipleSlashes === this.preserveMultipleSlashes && last.normalize === this.#form ? last : undefined;
-    }
-    #split(f) {
-      const { isWindows, preserveMultipleSlashes } = this;
-      let parts = this.#slashSplit(isWindows ? f.split("\\").join("/") : f);
-      const normalize = this.#form;
-      if (normalize)
-        parts = parts.map((p) => p.normalize(normalize));
-      lastSplit = {
-        f,
-        isWindows,
-        preserveMultipleSlashes,
-        normalize,
-        parts
-      };
-      return lastSplit;
-    }
-    #levelTwoFileOptimize(file) {
-      const parts = [...file];
-      let didSomething = false;
-      do {
-        didSomething = false;
-        if (!this.preserveMultipleSlashes) {
-          for (let i = 1;i < parts.length - 1; i++) {
-            const p = parts[i];
-            if (i === 1 && p === "" && parts[0] === "")
-              continue;
-            if (p === "." || p === "") {
-              didSomething = true;
-              parts.splice(i, 1);
-              i--;
-            }
-          }
-          if (parts[0] === "." && parts.length === 2 && (parts[1] === "." || parts[1] === "")) {
-            didSomething = true;
-            parts.pop();
-          }
-        }
-        const root = this.#rootIndex(parts) + 1;
-        let dd = root;
-        while ((dd = parts.indexOf("..", dd + 1)) !== -1) {
-          const p = parts[dd - 1];
-          if (p && p !== "." && p !== ".." && p !== "**") {
-            didSomething = true;
-            parts.splice(dd - 1, 2);
-            dd = Math.max(dd - 2, root);
-          }
-        }
-      } while (didSomething);
-      return parts.length === 0 ? [""] : parts;
-    }
-    firstPhasePreProcess(globParts) {
-      const { braceExpandMax = DEFAULT_BRACE_EXPAND_MAX } = this.options;
-      let splitCells = 0;
-      const maxSplitCells = 1e6;
-      let didSomething = false;
-      do {
-        didSomething = false;
-        for (let parts of globParts) {
-          let gs = -1;
-          while ((gs = parts.indexOf("**", gs + 1)) !== -1) {
-            let gss = gs;
-            while (parts[gss + 1] === "**") {
-              gss++;
-            }
-            if (gss > gs) {
-              parts.splice(gs + 1, gss - gs);
-            }
-            let next = parts[gs + 1];
-            const p = parts[gs + 2];
-            const p2 = parts[gs + 3];
-            if (next !== "..")
-              continue;
-            if (!p || p === "." || p === ".." || !p2 || p2 === "." || p2 === "..") {
-              continue;
-            }
-            const addedCells = parts.length - 1;
-            if (globParts.length >= braceExpandMax || splitCells + addedCells > maxSplitCells) {
-              throw new RangeError(`optimizationLevel 2: too many patterns from '**/..'`);
-            }
-            didSomething = true;
-            parts.splice(gs, 1);
-            const other = parts.slice(0);
-            other[gs] = "**";
-            splitCells += addedCells;
-            globParts.push(other);
-            gs--;
-          }
-          if (!this.preserveMultipleSlashes) {
-            for (let i = 1;i < parts.length - 1; i++) {
-              const p = parts[i];
-              if (i === 1 && p === "" && parts[0] === "")
-                continue;
-              if (p === "." || p === "") {
-                didSomething = true;
-                parts.splice(i, 1);
-                i--;
-              }
-            }
-            if (parts[0] === "." && parts.length === 2 && (parts[1] === "." || parts[1] === "")) {
-              didSomething = true;
-              parts.pop();
-            }
-          }
-          const root = this.#rootIndex(parts) + 1;
-          let dd = root;
-          while ((dd = parts.indexOf("..", dd + 1)) !== -1) {
-            const p = parts[dd - 1];
-            if (p && p !== "." && p !== ".." && p !== "**") {
-              didSomething = true;
-              const needDot = dd === 1 && parts[dd + 1] === "**";
-              const splin = needDot ? ["."] : [];
-              parts.splice(dd - 1, 2, ...splin);
-              if (parts.length === 0)
-                parts.push("");
-              dd = Math.max(dd - 2, root);
-            }
-          }
-        }
-      } while (didSomething);
-      return globParts;
-    }
-    secondPhasePreProcess(globParts) {
-      const keys = new Set;
-      const rows = globParts.filter((parts) => {
-        const key = parts.join("/");
-        if (keys.has(key))
-          return false;
-        keys.add(key);
-        return true;
-      });
-      const stars = new Map;
-      for (const parts of rows) {
-        const s = [];
-        for (let i = 0;i < parts.length; i++) {
-          if (parts[i] === "*")
-            s.push(i);
-        }
-        if (s.length)
-          stars.set(s.join(","), s);
-      }
-      if (!stars.size || rows.length * stars.size > 1e5)
-        return rows;
-      const { dot } = this.options;
-      return rows.filter((parts) => {
-        for (const s of stars.values()) {
-          if (s[s.length - 1] >= parts.length)
-            continue;
-          const c = [...parts];
-          let ok = true;
-          let changed = false;
-          for (const i of s) {
-            const p = parts[i];
-            if (p === "*")
-              continue;
-            if (!p || p === "**" || !dot && p.startsWith(".")) {
-              ok = false;
-              break;
-            }
-            c[i] = "*";
-            changed = true;
-          }
-          if (ok && changed && keys.has(c.join("/")))
-            return false;
-        }
-        return true;
-      });
+      let set = this.globSet = this.braceExpand();
+      if (options.debug)
+        this.debug = (...args) => console.error(...args);
+      this.debug(this.pattern, set);
+      set = this.globParts = set.map((s) => s.split(slashSplit));
+      this.debug(this.pattern, set);
+      set = set.map((s, si, set) => s.map(this.parse, this));
+      this.debug(this.pattern, set);
+      set = set.filter((s) => s.indexOf(false) === -1);
+      this.debug(this.pattern, set);
+      this.set = set;
     }
     parseNegate() {
-      if (this.nonegate)
+      if (this.options.nonegate)
         return;
       const pattern = this.pattern;
       let negate = false;
@@ -25016,68 +23324,49 @@ var require_commonjs6 = __commonJS(function(exports) {
         this.pattern = pattern.slice(negateOffset);
       this.negate = negate;
     }
-    #matchRow(file, resolved, pattern, partial) {
-      let fileStartIndex = 0;
-      let patternStartIndex = 0;
-      const fh = this.isWindows ? uncHost(resolved) : -1;
-      const ph = fh === -1 ? -1 : uncHost(pattern);
-      if (ph !== -1) {
-        const host = pattern[ph];
-        const share = pattern[ph + 1];
-        if (typeof host !== "string" || typeof share !== "string") {
-          fileStartIndex = fh;
-          patternStartIndex = ph;
-        } else if (resolved[fh].toLowerCase() === host.toLowerCase() && resolved[fh + 1].toLowerCase() === share.toLowerCase()) {
-          fileStartIndex = fh + 2;
-          patternStartIndex = ph + 2;
-        }
-      } else if (this.isWindows) {
-        const fileDrive = typeof file[0] === "string" && /^[a-z]:$/i.test(file[0]);
-        const fileUNC = !fileDrive && file[0] === "" && file[1] === "" && file[2] === "?" && /^[a-z]:$/i.test(file[3]);
-        const patternDrive = typeof pattern[0] === "string" && /^[a-z]:$/i.test(pattern[0]);
-        const patternUNC = !patternDrive && pattern[0] === "" && pattern[1] === "" && pattern[2] === "?" && typeof pattern[3] === "string" && /^[a-z]:$/i.test(pattern[3]);
-        const fdi = fileUNC ? 3 : fileDrive ? 0 : undefined;
-        const pdi = patternUNC ? 3 : patternDrive ? 0 : undefined;
-        if (typeof fdi === "number" && typeof pdi === "number") {
-          const [fd, pd] = [
-            file[fdi],
-            pattern[pdi]
-          ];
-          if (fd.toLowerCase() === pd.toLowerCase()) {
-            patternStartIndex = pdi + 1;
-            fileStartIndex = fdi + 1;
-          }
-        }
+    matchOne(file, pattern, partial) {
+      if (pattern.indexOf(GLOBSTAR) !== -1) {
+        return this._matchGlobstar(file, pattern, partial, 0, 0);
       }
-      file = resolved;
-      if (pattern.includes(exports.GLOBSTAR)) {
-        return this.#matchGlobstar(file, pattern, partial, fileStartIndex, patternStartIndex);
-      }
-      return this.#matchOne(file, pattern, partial, fileStartIndex, patternStartIndex);
+      return this._matchOne(file, pattern, partial, 0, 0);
     }
-    #matchGlobstar(file, pattern, partial, fileIndex, patternIndex) {
-      const { head, body, tail, segments } = this.#getGlobstarParts(pattern, partial, patternIndex);
+    _matchGlobstar(file, pattern, partial, fileIndex, patternIndex) {
+      let firstgs = -1;
+      for (let i = patternIndex;i < pattern.length; i++) {
+        if (pattern[i] === GLOBSTAR) {
+          firstgs = i;
+          break;
+        }
+      }
+      let lastgs = -1;
+      for (let i = pattern.length - 1;i >= 0; i--) {
+        if (pattern[i] === GLOBSTAR) {
+          lastgs = i;
+          break;
+        }
+      }
+      const head = pattern.slice(patternIndex, firstgs);
+      const body = partial ? pattern.slice(firstgs + 1) : pattern.slice(firstgs + 1, lastgs);
+      const tail = partial ? [] : pattern.slice(lastgs + 1);
       if (head.length) {
-        const headEnd = fileIndex + head.length;
-        if (!this.#matchOne(file, head, partial, fileIndex, 0, headEnd)) {
+        const fileHead = file.slice(fileIndex, fileIndex + head.length);
+        if (!this._matchOne(fileHead, head, partial, 0, 0)) {
           return false;
         }
         fileIndex += head.length;
-        patternIndex += head.length;
       }
       let fileTailMatch = 0;
       if (tail.length) {
         if (tail.length + fileIndex > file.length)
           return false;
-        let tailStart = file.length - tail.length;
-        if (this.#matchOne(file, tail, partial, tailStart, 0)) {
+        const tailStart = file.length - tail.length;
+        if (this._matchOne(file, tail, partial, tailStart, 0)) {
           fileTailMatch = tail.length;
         } else {
           if (file[file.length - 1] !== "" || fileIndex + tail.length === file.length) {
             return false;
           }
-          tailStart--;
-          if (!this.#matchOne(file, tail, partial, tailStart, 0)) {
+          if (!this._matchOne(file, tail, partial, tailStart - 1, 0)) {
             return false;
           }
           fileTailMatch = tail.length + 1;
@@ -25088,101 +23377,80 @@ var require_commonjs6 = __commonJS(function(exports) {
         for (let i = fileIndex;i < file.length - fileTailMatch; i++) {
           const f = String(file[i]);
           sawSome = true;
-          if (f === "." || f === ".." || !this.options.dot && f.startsWith(".")) {
+          if (f === "." || f === ".." || !this.options.dot && f.charAt(0) === ".") {
             return false;
           }
         }
         return partial || sawSome;
       }
-      return !!this.#matchGlobStarBodySections(file, segments, file.length - fileTailMatch, fileIndex, 0, partial, 0, !!fileTailMatch, new Set);
-    }
-    #getGlobstarParts(pattern, partial, patternIndex) {
-      let byStart = this.#globstarParts.get(pattern);
-      if (!byStart) {
-        byStart = [];
-        this.#globstarParts.set(pattern, byStart);
-      }
-      const key = patternIndex * 2 + (partial ? 1 : 0);
-      const found = byStart[key];
-      if (found)
-        return found;
-      const firstgs = pattern.indexOf(exports.GLOBSTAR, patternIndex);
-      const lastgs = pattern.lastIndexOf(exports.GLOBSTAR);
-      const head = pattern.slice(patternIndex, firstgs);
-      const body = pattern.slice(firstgs + 1, partial ? undefined : lastgs);
-      const tail = partial ? [] : pattern.slice(lastgs + 1);
-      const segments = [[[], 0]];
-      let current = segments[0];
+      const bodySegments = [[[], 0]];
+      let currentBody = bodySegments[0];
       let nonGsParts = 0;
       const nonGsPartsSums = [0];
       for (const b of body) {
-        if (b === exports.GLOBSTAR) {
+        if (b === GLOBSTAR) {
           nonGsPartsSums.push(nonGsParts);
-          current = [[], 0];
-          segments.push(current);
+          currentBody = [[], 0];
+          bodySegments.push(currentBody);
         } else {
-          current[0].push(b);
+          currentBody[0].push(b);
           nonGsParts++;
         }
       }
-      segments.forEach((b, i) => {
-        b[1] = nonGsParts - nonGsPartsSums[i];
-      });
-      const parts = { head, body, tail, segments };
-      byStart[key] = parts;
-      return parts;
+      let idx = bodySegments.length - 1;
+      const fileLength = file.length - fileTailMatch;
+      for (const b of bodySegments) {
+        b[1] = fileLength - (nonGsPartsSums[idx--] + b[0].length);
+      }
+      return !!this._matchGlobStarBodySections(file, bodySegments, fileIndex, 0, partial, 0, !!fileTailMatch);
     }
-    #matchGlobStarBodySections(file, bodySegments, fileLength, fileIndex, bodyIndex, partial, globStarDepth, sawTail, tried) {
+    _matchGlobStarBodySections(file, bodySegments, fileIndex, bodyIndex, partial, globStarDepth, sawTail) {
       const bs = bodySegments[bodyIndex];
       if (!bs) {
-        if (partial) {
-          return fileIndex >= fileLength || fileIndex === fileLength - 1 && file[fileIndex] === "";
-        }
-        for (let i = fileIndex;i < fileLength; i++) {
+        for (let i = fileIndex;i < file.length; i++) {
           sawTail = true;
           const f = file[i];
-          if (f === "." || f === ".." || !this.options.dot && f.startsWith(".")) {
+          if (f === "." || f === ".." || !this.options.dot && f.charAt(0) === ".") {
             return false;
           }
         }
         return sawTail;
       }
-      const [body, need] = bs;
-      const after = partial ? fileLength : fileLength - need;
+      const [body, after] = bs;
       while (fileIndex <= after) {
-        const key = bodyIndex * (file.length + 1) + fileIndex;
-        if (tried.has(key))
-          return false;
-        tried.add(key);
-        const m = this.#matchOne(file, body, partial, fileIndex, 0, fileIndex + body.length);
+        const m = this._matchOne(file.slice(0, fileIndex + body.length), body, partial, fileIndex, 0);
         if (m && globStarDepth < this.maxGlobstarRecursion) {
-          const sub = this.#matchGlobStarBodySections(file, bodySegments, fileLength, fileIndex + body.length, bodyIndex + 1, partial, globStarDepth + 1, sawTail, tried);
+          const sub = this._matchGlobStarBodySections(file, bodySegments, fileIndex + body.length, bodyIndex + 1, partial, globStarDepth + 1, sawTail);
           if (sub !== false) {
             return sub;
           }
         }
-        if (fileIndex === after)
-          break;
         const f = file[fileIndex];
-        if (f === "." || f === ".." || !this.options.dot && f.startsWith(".")) {
+        if (f === "." || f === ".." || !this.options.dot && f.charAt(0) === ".") {
           return false;
         }
         fileIndex++;
       }
       return partial || null;
     }
-    #matchOne(file, pattern, partial, fileIndex, patternIndex, fileEnd = file.length) {
-      let fi;
-      let pi;
-      let pl;
-      let fl;
-      for (fi = fileIndex, pi = patternIndex, fl = Math.min(fileEnd, file.length), pl = pattern.length;fi < fl && pi < pl; fi++, pi++) {
-        let p = pattern[pi];
-        let f = file[fi];
-        if (p === false || p === exports.GLOBSTAR) {
+    _matchOne(file, pattern, partial, fileIndex, patternIndex) {
+      let fi, pi, fl, pl;
+      for (fi = fileIndex, pi = patternIndex, fl = file.length, pl = pattern.length;fi < fl && pi < pl; fi++, pi++) {
+        this.debug("matchOne loop");
+        const p = pattern[pi];
+        const f = file[fi];
+        this.debug(pattern, p, f);
+        if (p === false || p === GLOBSTAR)
           return false;
+        let hit;
+        if (typeof p === "string") {
+          hit = f === p;
+          this.debug("string match", p, f, hit);
+        } else {
+          hit = f.match(p);
+          this.debug("pattern match", p, f, hit);
         }
-        if (!portionMatch(p, f))
+        if (!hit)
           return false;
       }
       if (fi === fl && pi === pl) {
@@ -25191,153 +23459,355 @@ var require_commonjs6 = __commonJS(function(exports) {
         return partial;
       } else if (pi === pl) {
         return fi === fl - 1 && file[fi] === "";
-      } else {
-        throw new Error("wtf?");
       }
+      throw new Error("wtf?");
     }
     braceExpand() {
-      return (0, exports.braceExpand)(this.pattern, this.options);
+      return braceExpand(this.pattern, this.options);
     }
-    #expandBraces() {
-      const { pattern } = this;
-      if (this.options.nobrace)
-        return this.braceExpand();
-      let code = 57344;
-      while (pattern.includes(String.fromCharCode(code))) {
-        if (++code > 63743)
-          return this.braceExpand();
-      }
-      const mark = String.fromCharCode(code);
-      let found = false;
-      const marked = pattern.replace(rangeRe, (m, lo, hi) => {
-        const a = Number(lo);
-        const b = Number(hi);
-        if (!Number.isSafeInteger(a) || !Number.isSafeInteger(b) || Math.abs(a - b) + 1 < RANGE_MIN) {
-          return m;
-        }
-        found = true;
-        return `${mark}${lo}..${hi}${mark}`;
-      });
-      if (!found)
-        return this.braceExpand();
-      const set = (0, exports.braceExpand)(marked, this.options);
-      for (const p of set) {
-        for (const portion of p.split("/")) {
-          const c = portion.indexOf("[");
-          if (c !== -1 && c < portion.lastIndexOf(mark)) {
-            return this.braceExpand();
-          }
-          if (!this.options.noext && inRepeatOrNegExt(portion, mark)) {
-            return this.braceExpand();
-          }
-        }
-      }
-      this.#rangeMark = mark;
-      return set;
-    }
-    parse(pattern) {
-      (0, assert_valid_pattern_js_1.assertValidPattern)(pattern);
+    parse(pattern, isSub) {
+      assertValidPattern(pattern);
       const options = this.options;
-      if (pattern === "**")
-        return exports.GLOBSTAR;
+      if (pattern === "**") {
+        if (!options.noglobstar)
+          return GLOBSTAR;
+        else
+          pattern = "*";
+      }
       if (pattern === "")
         return "";
-      const { nocase, nocaseMagicOnly, noext = false, dot, normalize } = options;
-      const rangeMark = this.#rangeMark;
-      const lit = rangeMark && pattern.includes(rangeMark) ? undefined : literal(pattern, noext);
-      if (lit !== undefined && !(nocase && !nocaseMagicOnly && pattern.toUpperCase() !== pattern.toLowerCase())) {
-        return this.#norm(lit);
+      let re = "";
+      let hasMagic = false;
+      let escaping = false;
+      const patternListStack = [];
+      const negativeLists = [];
+      let stateChar;
+      let inClass = false;
+      let reClassStart = -1;
+      let classStart = -1;
+      let cs;
+      let pl;
+      let sp;
+      let dotTravAllowed = pattern.charAt(0) === ".";
+      let dotFileAllowed = options.dot || dotTravAllowed;
+      const patternStart = () => dotTravAllowed ? "" : dotFileAllowed ? "(?!(?:^|\\/)\\.{1,2}(?:$|\\/))" : "(?!\\.)";
+      const subPatternStart = (p) => p.charAt(0) === "." ? "" : options.dot ? "(?!(?:^|\\/)\\.{1,2}(?:$|\\/))" : "(?!\\.)";
+      const clearStateChar = () => {
+        if (stateChar) {
+          switch (stateChar) {
+            case "*":
+              re += star;
+              hasMagic = true;
+              break;
+            case "?":
+              re += qmark;
+              hasMagic = true;
+              break;
+            default:
+              re += "\\" + stateChar;
+              break;
+          }
+          this.debug("clearStateChar %j %j", stateChar, re);
+          stateChar = false;
+        }
+      };
+      for (let i = 0, c;i < pattern.length && (c = pattern.charAt(i)); i++) {
+        this.debug("%s\t%s %s %j", pattern, i, re, c);
+        if (escaping) {
+          if (c === "/") {
+            return false;
+          }
+          if (reSpecials[c]) {
+            re += "\\";
+          }
+          re += c;
+          escaping = false;
+          continue;
+        }
+        switch (c) {
+          case "/": {
+            return false;
+          }
+          case "\\":
+            if (inClass && pattern.charAt(i + 1) === "-") {
+              re += c;
+              continue;
+            }
+            clearStateChar();
+            escaping = true;
+            continue;
+          case "?":
+          case "*":
+          case "+":
+          case "@":
+          case "!":
+            this.debug("%s\t%s %s %j <-- stateChar", pattern, i, re, c);
+            if (inClass) {
+              this.debug("  in class");
+              if (c === "!" && i === classStart + 1)
+                c = "^";
+              re += c;
+              continue;
+            }
+            if (c === "*" && stateChar === "*")
+              continue;
+            this.debug("call clearStateChar %j", stateChar);
+            clearStateChar();
+            stateChar = c;
+            if (options.noext)
+              clearStateChar();
+            continue;
+          case "(": {
+            if (inClass) {
+              re += "(";
+              continue;
+            }
+            if (!stateChar) {
+              re += "\\(";
+              continue;
+            }
+            const plEntry = {
+              type: stateChar,
+              start: i - 1,
+              reStart: re.length,
+              open: plTypes[stateChar].open,
+              close: plTypes[stateChar].close
+            };
+            this.debug(this.pattern, "\t", plEntry);
+            patternListStack.push(plEntry);
+            re += plEntry.open;
+            if (plEntry.start === 0 && plEntry.type !== "!") {
+              dotTravAllowed = true;
+              re += subPatternStart(pattern.slice(i + 1));
+            }
+            this.debug("plType %j %j", stateChar, re);
+            stateChar = false;
+            continue;
+          }
+          case ")": {
+            const plEntry = patternListStack[patternListStack.length - 1];
+            if (inClass || !plEntry) {
+              re += "\\)";
+              continue;
+            }
+            patternListStack.pop();
+            clearStateChar();
+            hasMagic = true;
+            pl = plEntry;
+            re += pl.close;
+            if (pl.type === "!") {
+              negativeLists.push(Object.assign(pl, { reEnd: re.length }));
+            }
+            continue;
+          }
+          case "|": {
+            const plEntry = patternListStack[patternListStack.length - 1];
+            if (inClass || !plEntry) {
+              re += "\\|";
+              continue;
+            }
+            clearStateChar();
+            re += "|";
+            if (plEntry.start === 0 && plEntry.type !== "!") {
+              dotTravAllowed = true;
+              re += subPatternStart(pattern.slice(i + 1));
+            }
+            continue;
+          }
+          case "[":
+            clearStateChar();
+            if (inClass) {
+              re += "\\" + c;
+              continue;
+            }
+            inClass = true;
+            classStart = i;
+            reClassStart = re.length;
+            re += c;
+            continue;
+          case "]":
+            if (i === classStart + 1 || !inClass) {
+              re += "\\" + c;
+              continue;
+            }
+            cs = pattern.substring(classStart + 1, i);
+            try {
+              RegExp("[" + braExpEscape(charUnescape(cs)) + "]");
+              re += c;
+            } catch (er) {
+              re = re.substring(0, reClassStart) + "(?:$.)";
+            }
+            hasMagic = true;
+            inClass = false;
+            continue;
+          default:
+            clearStateChar();
+            if (reSpecials[c] && !(c === "^" && inClass)) {
+              re += "\\";
+            }
+            re += c;
+            break;
+        }
       }
-      if (this.#pending)
-        return PENDING;
-      let m = this.#matchers.get(pattern);
-      if (!m) {
-        if (!noext)
-          assertValidExtglobs(pattern);
-        m = new nonrecursive_glob_match_1.Matcher(pattern, {
-          nocase,
-          noext,
-          dot,
-          normalize,
-          ...rangeMark && { rangeMark }
+      if (inClass) {
+        cs = pattern.slice(classStart + 1);
+        sp = this.parse(cs, SUBPARSE);
+        re = re.substring(0, reClassStart) + "\\[" + sp[0];
+        hasMagic = hasMagic || sp[1];
+      }
+      for (pl = patternListStack.pop();pl; pl = patternListStack.pop()) {
+        let tail;
+        tail = re.slice(pl.reStart + pl.open.length);
+        this.debug("setting tail", re, pl);
+        tail = tail.replace(/((?:\\{2}){0,64})(\\?)\|/g, (_2, $1, $2) => {
+          if (!$2) {
+            $2 = "\\";
+          }
+          return $1 + $1 + $2 + "|";
         });
-        this.#matchers.set(pattern, m);
+        this.debug(`tail=%j
+   %s`, tail, tail, pl, re);
+        const t = pl.type === "*" ? star : pl.type === "?" ? qmark : "\\" + pl.type;
+        hasMagic = true;
+        re = re.slice(0, pl.reStart) + t + "\\(" + tail;
       }
-      return m;
+      clearStateChar();
+      if (escaping) {
+        re += "\\\\";
+      }
+      const addPatternStart = addPatternStartSet[re.charAt(0)];
+      for (let n = negativeLists.length - 1;n > -1; n--) {
+        const nl = negativeLists[n];
+        const nlBefore = re.slice(0, nl.reStart);
+        const nlFirst = re.slice(nl.reStart, nl.reEnd - 8);
+        let nlAfter = re.slice(nl.reEnd);
+        const nlLast = re.slice(nl.reEnd - 8, nl.reEnd) + nlAfter;
+        const closeParensBefore = nlBefore.split(")").length;
+        const openParensBefore = nlBefore.split("(").length - closeParensBefore;
+        let cleanAfter = nlAfter;
+        for (let i = 0;i < openParensBefore; i++) {
+          cleanAfter = cleanAfter.replace(/\)[+*?]?/, "");
+        }
+        nlAfter = cleanAfter;
+        const dollar = nlAfter === "" && isSub !== SUBPARSE ? "(?:$|\\/)" : "";
+        re = nlBefore + nlFirst + nlAfter + dollar + nlLast;
+      }
+      if (re !== "" && hasMagic) {
+        re = "(?=.)" + re;
+      }
+      if (addPatternStart) {
+        re = patternStart() + re;
+      }
+      if (isSub === SUBPARSE) {
+        return [re, hasMagic];
+      }
+      if (options.nocase && !hasMagic) {
+        hasMagic = pattern.toUpperCase() !== pattern.toLowerCase();
+      }
+      if (!hasMagic) {
+        return globUnescape(pattern);
+      }
+      const flags = options.nocase ? "i" : "";
+      try {
+        return Object.assign(new RegExp("^" + re + "$", flags), {
+          _glob: pattern,
+          _src: re
+        });
+      } catch (er) {
+        return new RegExp("$.");
+      }
     }
-    #slashSplit(p) {
-      if (this.preserveMultipleSlashes) {
-        return p.split("/");
-      } else if (this.isWindows && /^\/\/[^/]+/.test(p)) {
-        return ["", ...p.split(/\/+/)];
-      } else {
-        return p.split(/\/+/);
-      }
-    }
-    match(f, partial = this.partial) {
-      if (this.comment) {
-        return false;
-      }
-      if (this.empty) {
-        return f === "";
-      }
-      if (f === "/" && partial) {
-        return true;
+    makeRe() {
+      if (this.regexp || this.regexp === false)
+        return this.regexp;
+      const set = this.set;
+      if (!set.length) {
+        this.regexp = false;
+        return this.regexp;
       }
       const options = this.options;
-      let split = this.#cachedSplit(f);
-      if (!split) {
-        if (!partial && !this.#form && (this.#endCheck || this.#literalCheck) && lastChecked !== f) {
-          lastChecked = f;
-          const can = this.#canMatch(f);
-          if (can === "no")
-            return options.flipNegate ? false : this.negate;
-          if (can === "yes")
-            return options.flipNegate ? true : !this.negate;
-        }
-        split = this.#split(f);
-      }
-      const ff = split.parts;
-      const resolved = this.#level2 ? split.resolved ??= this.#levelTwoFileOptimize(ff) : ff;
-      const set = this.set;
-      let filename = ff[ff.length - 1];
-      if (!filename) {
-        for (let i = ff.length - 2;!filename && i >= 0; i--) {
-          filename = ff[i];
-        }
-      }
-      for (let r = 0;r < set.length; r++) {
-        const pattern = set[r];
-        const shape = partial ? undefined : this.#shapes[r];
-        const hit = shape === "base" ? portionMatch(pattern[0], filename) : shape ? this.#matchShape(resolved, pattern, shape) : options.matchBase && pattern.length === 1 ? this.#matchRow([filename], [filename], pattern, partial) : this.#matchRow(ff, resolved, pattern, partial);
-        if (hit) {
-          if (options.flipNegate) {
-            return true;
+      const twoStar = options.noglobstar ? star : options.dot ? twoStarDot : twoStarNoDot;
+      const flags = options.nocase ? "i" : "";
+      let re = set.map((pattern) => {
+        pattern = pattern.map((p) => typeof p === "string" ? regExpEscape(p) : p === GLOBSTAR ? GLOBSTAR : p._src).reduce((set, p) => {
+          if (!(set[set.length - 1] === GLOBSTAR && p === GLOBSTAR)) {
+            set.push(p);
           }
+          return set;
+        }, []);
+        pattern.forEach((p, i) => {
+          if (p !== GLOBSTAR || pattern[i - 1] === GLOBSTAR) {
+            return;
+          }
+          if (i === 0) {
+            if (pattern.length > 1) {
+              pattern[i + 1] = "(?:\\/|" + twoStar + "\\/)?" + pattern[i + 1];
+            } else {
+              pattern[i] = twoStar;
+            }
+          } else if (i === pattern.length - 1) {
+            pattern[i - 1] += "(?:\\/|" + twoStar + ")?";
+          } else {
+            pattern[i - 1] += "(?:\\/|\\/" + twoStar + "\\/)" + pattern[i + 1];
+            pattern[i + 1] = GLOBSTAR;
+          }
+        });
+        return pattern.filter((p) => p !== GLOBSTAR).join("/");
+      }).join("|");
+      re = "^(?:" + re + ")$";
+      if (this.negate)
+        re = "^(?!" + re + ").*$";
+      try {
+        this.regexp = new RegExp(re, flags);
+      } catch (ex) {
+        this.regexp = false;
+      }
+      return this.regexp;
+    }
+    match(f, partial = this.partial) {
+      this.debug("match", f, this.pattern);
+      if (this.comment)
+        return false;
+      if (this.empty)
+        return f === "";
+      if (f === "/" && partial)
+        return true;
+      const options = this.options;
+      if (path.sep !== "/") {
+        f = f.split(path.sep).join("/");
+      }
+      f = f.split(slashSplit);
+      this.debug(this.pattern, "split", f);
+      const set = this.set;
+      this.debug(this.pattern, "set", set);
+      let filename;
+      for (let i = f.length - 1;i >= 0; i--) {
+        filename = f[i];
+        if (filename)
+          break;
+      }
+      for (let i = 0;i < set.length; i++) {
+        const pattern = set[i];
+        let file = f;
+        if (options.matchBase && pattern.length === 1) {
+          file = [filename];
+        }
+        const hit = this.matchOne(file, pattern, partial);
+        if (hit) {
+          if (options.flipNegate)
+            return true;
           return !this.negate;
         }
       }
-      if (options.flipNegate) {
+      if (options.flipNegate)
         return false;
-      }
       return this.negate;
     }
     static defaults(def) {
-      return exports.minimatch.defaults(def).Minimatch;
+      return minimatch.defaults(def).Minimatch;
     }
   }
-  exports.Minimatch = Minimatch;
-  var escape_js_2 = require_escape();
-  Object.defineProperty(exports, "escape", { enumerable: true, get: function() {
-    return escape_js_2.escape;
-  } });
-  var unescape_js_2 = require_unescape();
-  Object.defineProperty(exports, "unescape", { enumerable: true, get: function() {
-    return unescape_js_2.unescape;
-  } });
-  exports.minimatch.Minimatch = Minimatch;
-  exports.minimatch.escape = escape_js_1.escape;
-  exports.minimatch.unescape = unescape_js_1.unescape;
+  minimatch.Minimatch = Minimatch;
 });
 
 // node_modules/readdir-glob/index.js
@@ -25345,7 +23815,7 @@ var require_readdir_glob = __commonJS(function(exports, module) {
   module.exports = readdirGlob;
   var fs = __require("fs");
   var { EventEmitter } = __require("events");
-  var { Minimatch } = require_commonjs6();
+  var { Minimatch } = require_minimatch();
   var { resolve } = __require("path");
   function readdir(dir, strict) {
     return new Promise((resolve, reject) => {
@@ -127190,5 +125660,5 @@ async function index() {
 }
 await index();
 
-//# debugId=FA7FA9640B133B6264756E2164756E21
+//# debugId=B2BB220DB414109D64756E2164756E21
 //# sourceMappingURL=index.bundle.js.map
