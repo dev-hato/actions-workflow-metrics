@@ -5531,8 +5531,20 @@ var require_client_h1 = __commonJS(function(exports, module) {
     finish() {
       assert(currentParser === null);
       assert(this.ptr != null);
-      assert(!this.paused);
       const { llhttp } = this;
+      if (this.paused) {
+        let data;
+        do {
+          llhttp.llhttp_resume(this.ptr);
+          this.paused = false;
+          data = this.socket.read() || EMPTY_BUF;
+          this.execute(data);
+        } while (this.paused && data.length > 0);
+        if (this.paused) {
+          llhttp.llhttp_resume(this.ptr);
+          this.paused = false;
+        }
+      }
       let ret;
       try {
         currentParser = this;
@@ -7016,8 +7028,12 @@ var require_redirect_handler = __commonJS(function(exports, module) {
       }
       const { origin, pathname, search } = util.parseURL(new URL(this.location, this.opts.origin && new URL(this.opts.path, this.opts.origin)));
       const path = search ? `${pathname}${search}` : pathname;
-      this.opts.headers = cleanRequestHeaders(this.opts.headers, statusCode === 303, this.opts.origin !== origin);
+      const crossOrigin = !this.opts.origin || new URL(this.opts.origin).origin !== origin;
+      this.opts.headers = cleanRequestHeaders(this.opts.headers, statusCode === 303, crossOrigin);
       this.opts.path = path;
+      if (crossOrigin && this.opts.servername != null) {
+        this.opts.servername = null;
+      }
       this.opts.origin = origin;
       this.opts.maxRedirections = 0;
       this.opts.query = null;
@@ -8263,7 +8279,7 @@ var require_proxy_agent = __commonJS(function(exports, module) {
       this[kInterceptors] = opts.interceptors?.ProxyAgent && Array.isArray(opts.interceptors.ProxyAgent) ? opts.interceptors.ProxyAgent : [];
       this[kRequestTls] = opts.requestTls;
       this[kProxyTls] = opts.proxyTls;
-      this[kProxyHeaders] = opts.headers || {};
+      this[kProxyHeaders] = { ...opts.headers };
       this[kTunnelProxy] = proxyTunnel;
       if (opts.auth && opts.token) {
         throw new InvalidArgumentError("opts.auth cannot be used in combination with opts.token");
@@ -8409,16 +8425,20 @@ var require_env_http_proxy_agent = __commonJS(function(exports, module) {
         });
       }
       const { httpProxy, httpsProxy, noProxy, ...agentOpts } = opts;
-      this[kNoProxyAgent] = new Agent(agentOpts);
+      const { connect, tls, requestTls } = agentOpts;
+      const connectOpts = typeof connect === "function" ? undefined : connect;
+      const tlsOpts = typeof tls === "object" ? tls : undefined;
+      this[kNoProxyAgent] = new Agent(requestTls && typeof connect !== "function" ? { ...agentOpts, connect: { ...requestTls, ...connect } } : agentOpts);
+      const proxyOpts = connectOpts || tlsOpts ? { ...agentOpts, requestTls: { ...tlsOpts, ...requestTls, ...connectOpts } } : agentOpts;
       const HTTP_PROXY = httpProxy ?? process.env.http_proxy ?? process.env.HTTP_PROXY;
       if (HTTP_PROXY) {
-        this[kHttpProxyAgent] = new ProxyAgent({ ...agentOpts, uri: HTTP_PROXY });
+        this[kHttpProxyAgent] = new ProxyAgent({ ...proxyOpts, uri: HTTP_PROXY });
       } else {
         this[kHttpProxyAgent] = this[kNoProxyAgent];
       }
       const HTTPS_PROXY = httpsProxy ?? process.env.https_proxy ?? process.env.HTTPS_PROXY;
       if (HTTPS_PROXY) {
-        this[kHttpsProxyAgent] = new ProxyAgent({ ...agentOpts, uri: HTTPS_PROXY });
+        this[kHttpsProxyAgent] = new ProxyAgent({ ...proxyOpts, uri: HTTPS_PROXY });
       } else {
         this[kHttpsProxyAgent] = this[kHttpProxyAgent];
       }
@@ -9470,6 +9490,7 @@ var require_api_stream = __commonJS(function(exports, module) {
       this.body = body;
       this.onInfo = onInfo || null;
       this.throwOnError = throwOnError || false;
+      this.responseStarted = false;
       if (util.isStream(body)) {
         body.on("error", (err) => {
           this.onError(err);
@@ -9523,11 +9544,14 @@ var require_api_stream = __commonJS(function(exports, module) {
             util.destroy(res, err);
           }
           this.callback = null;
-          this.runInAsyncScope(callback, null, err || null, { opaque, trailers });
+          if (callback) {
+            this.runInAsyncScope(callback, null, err || null, { opaque, trailers });
+          }
           if (err) {
             abort();
           }
         });
+        this.responseStarted = true;
       }
       res.on("drain", resume);
       this.res = res;
@@ -9554,7 +9578,7 @@ var require_api_stream = __commonJS(function(exports, module) {
       if (res) {
         this.res = null;
         util.destroy(res, err);
-      } else if (callback) {
+      } else if (callback && !this.responseStarted) {
         this.callback = null;
         queueMicrotask(() => {
           this.runInAsyncScope(callback, null, err, { opaque });
@@ -10740,6 +10764,7 @@ var require_global2 = __commonJS(function(exports, module) {
   var globalDispatcher = Symbol.for("undici.globalDispatcher.1");
   var { InvalidArgumentError } = require_errors();
   var Agent = require_agent();
+  var fallbackDispatcher;
   if (getGlobalDispatcher() === undefined) {
     setGlobalDispatcher(new Agent);
   }
@@ -10747,15 +10772,23 @@ var require_global2 = __commonJS(function(exports, module) {
     if (!agent || typeof agent.dispatch !== "function") {
       throw new InvalidArgumentError("Argument agent must implement Agent");
     }
-    Object.defineProperty(globalThis, globalDispatcher, {
-      value: agent,
-      writable: true,
-      enumerable: false,
-      configurable: false
-    });
+    try {
+      Object.defineProperty(globalThis, globalDispatcher, {
+        value: agent,
+        writable: true,
+        enumerable: false,
+        configurable: false
+      });
+    } catch (err) {
+      if (err instanceof TypeError) {
+        fallbackDispatcher = agent;
+        return;
+      }
+      throw err;
+    }
   }
   function getGlobalDispatcher() {
-    return globalThis[globalDispatcher];
+    return globalThis[globalDispatcher] ?? fallbackDispatcher;
   }
   module.exports = {
     setGlobalDispatcher,
@@ -15744,7 +15777,7 @@ var require_symbols5 = __commonJS(function(exports, module) {
 var require_util7 = __commonJS(function(exports, module) {
   var { kReadyState, kController, kResponse, kBinaryType, kWebSocketURL } = require_symbols5();
   var { states, opcodes } = require_constants5();
-  var { ErrorEvent, createFastMessageEvent } = require_events();
+  var { ErrorEvent, CloseEvent, createFastMessageEvent } = require_events();
   var { isUtf8 } = __require("node:buffer");
   var { collectASequenceOfCodePointsFast, removeHTTPWhitespace } = require_data_url();
   function isConnecting(ws) {
@@ -15817,10 +15850,20 @@ var require_util7 = __commonJS(function(exports, module) {
     if (response?.socket && !response.socket.destroyed) {
       response.socket.destroy();
     }
+    const wasConnecting = isConnecting(ws);
+    if (wasConnecting) {
+      ws[kReadyState] = states.CLOSED;
+    }
     if (reason) {
       fireEvent("error", ws, (type, init) => new ErrorEvent(type, init), {
         error: new Error(reason),
         message: reason
+      });
+    }
+    if (wasConnecting) {
+      fireEvent("close", ws, (type, init) => new CloseEvent(type, init), {
+        wasClean: false,
+        code: 1006
       });
     }
   }
@@ -15970,7 +16013,7 @@ var require_connection = __commonJS(function(exports, module) {
     kReceivedClose,
     kResponse
   } = require_symbols5();
-  var { fireEvent, failWebsocketConnection, isClosing, isClosed, isEstablished, parseExtensions } = require_util7();
+  var { fireEvent, failWebsocketConnection, isConnecting, isClosing, isClosed, isEstablished, parseExtensions } = require_util7();
   var { channels } = require_diagnostics();
   var { CloseEvent } = require_events();
   var { makeRequest } = require_request2();
@@ -16013,7 +16056,9 @@ var require_connection = __commonJS(function(exports, module) {
       dispatcher: options.dispatcher,
       processResponse(response) {
         if (response.type === "error" || response.status !== 101) {
-          failWebsocketConnection(ws, "Received network error or non-101 status code.");
+          if (isConnecting(ws)) {
+            failWebsocketConnection(ws, "Received network error or non-101 status code.");
+          }
           return;
         }
         if (protocols.length !== 0 && !response.headersList.get("Sec-WebSocket-Protocol")) {
@@ -17785,7 +17830,7 @@ var require_undici = __commonJS(function(exports, module) {
 var require_package = __commonJS(function(exports, module) {
   module.exports = {
     name: "systeminformation",
-    version: "5.33.30",
+    version: "5.33.32",
     description: "Advanced, lightweight system and OS information library",
     license: "MIT",
     author: "Sebastian Hildebrandt <hildebrandt@plus-innovations.com> (https://plus-innovations.com)",
@@ -21495,7 +21540,7 @@ var require_network = __commonJS(function(exports) {
         if (_freebsd || _openbsd || _netbsd || _sunos) {
           cmd = "route get 0.0.0.0 | grep interface:";
         }
-        const result = execSync(cmd);
+        const result = execSync(cmd, util.execOptsLinux);
         ifacename = result.toString().split(`
 `)[0];
         if (ifacename.indexOf(":") > -1) {
@@ -23268,15 +23313,42 @@ var require_osinfo = __commonJS(function(exports) {
     return result;
   }
   exports.time = time;
-  function getLogoFile(distro) {
+  var LOGO_BY_OS_ID = {
+    arch: "arch",
+    cachyos: "cachy",
+    centos: "centos",
+    debian: "debian",
+    deepin: "deepin",
+    elementary: "elementary",
+    endeavouros: "endeavour",
+    fedora: "fedora",
+    gentoo: "gentoo",
+    linuxmint: "mint",
+    mageia: "mageia",
+    manjaro: "manjaro",
+    "opensuse-leap": "opensuse",
+    "opensuse-tumbleweed": "opensuse",
+    pclinuxos: "pclinuxos",
+    pop: "popos",
+    raspbian: "raspbian",
+    rhel: "redhat",
+    slackware: "slackware",
+    sles: "suse",
+    steamos: "steam",
+    ubuntu: "ubuntu"
+  };
+  function getLogoFile(distro, id) {
     distro = distro || "";
     distro = distro.toLowerCase();
+    id = id || "";
+    const words = distro.split(/[^a-z0-9!_]+/);
+    const word = (prefix) => words.some((w) => w.startsWith(prefix));
     let result = _platform;
     if (_windows) {
       result = "windows";
     } else if (distro.indexOf("mac os") !== -1 || distro.indexOf("macos") !== -1) {
       result = "apple";
-    } else if (distro.indexOf("arch") !== -1) {
+    } else if (word("arch")) {
       result = "arch";
     } else if (distro.indexOf("cachy") !== -1) {
       result = "cachy";
@@ -23302,9 +23374,9 @@ var require_osinfo = __commonJS(function(exports) {
       result = "mandriva";
     } else if (distro.indexOf("manjaro") !== -1) {
       result = "manjaro";
-    } else if (distro.indexOf("mint") !== -1) {
+    } else if (word("mint")) {
       result = "mint";
-    } else if (distro.indexOf("mx") !== -1) {
+    } else if (word("mx")) {
       result = "mx";
     } else if (distro.indexOf("openbsd") !== -1) {
       result = "openbsd";
@@ -23322,17 +23394,17 @@ var require_osinfo = __commonJS(function(exports) {
       result = "raspbian";
     } else if (distro.indexOf("reactos") !== -1) {
       result = "reactos";
-    } else if (distro.indexOf("redhat") !== -1) {
+    } else if (distro.indexOf("redhat") !== -1 || distro.indexOf("red hat") !== -1) {
       result = "redhat";
     } else if (distro.indexOf("slackware") !== -1) {
       result = "slackware";
-    } else if (distro.indexOf("sugar") !== -1) {
+    } else if (word("sugar")) {
       result = "sugar";
-    } else if (distro.indexOf("steam") !== -1) {
+    } else if (word("steam")) {
       result = "steam";
-    } else if (distro.indexOf("suse") !== -1) {
+    } else if (word("suse")) {
       result = "suse";
-    } else if (distro.indexOf("mate") !== -1) {
+    } else if (word("mate")) {
       result = "ubuntu-mate";
     } else if (distro.indexOf("lubuntu") !== -1) {
       result = "lubuntu";
@@ -23342,12 +23414,14 @@ var require_osinfo = __commonJS(function(exports) {
       result = "ubuntu";
     } else if (distro.indexOf("solaris") !== -1) {
       result = "solaris";
-    } else if (distro.indexOf("tails") !== -1) {
+    } else if (word("tails")) {
       result = "tails";
     } else if (distro.indexOf("feren") !== -1) {
       result = "ferenos";
     } else if (distro.indexOf("robolinux") !== -1) {
       result = "robolinux";
+    } else if (LOGO_BY_OS_ID[id]) {
+      result = LOGO_BY_OS_ID[id];
     } else if (_linux && distro) {
       result = distro.toLowerCase().trim().replace(/\s+/g, "-");
     }
@@ -23433,7 +23507,7 @@ var require_osinfo = __commonJS(function(exports) {
               }
             });
             result.distro = (release.DISTRIB_ID || release.NAME || "unknown").replace(/"/g, "");
-            result.logofile = getLogoFile(result.distro);
+            result.logofile = getLogoFile(result.distro, (release.ID || "").replace(/"/g, "").trim().toLowerCase());
             let releaseVersion = (release.VERSION || "").replace(/"/g, "");
             let codename = (release.DISTRIB_CODENAME || release.VERSION_CODENAME || "").replace(/"/g, "");
             const prettyName = (release.PRETTY_NAME || "").replace(/"/g, "");
@@ -37672,5 +37746,5 @@ async function server() {
 }
 await server();
 
-//# debugId=6244256B5A475FF564756E2164756E21
+//# debugId=32A61F433A9630F364756E2164756E21
 //# sourceMappingURL=server.bundle.js.map
