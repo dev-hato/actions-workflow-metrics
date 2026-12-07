@@ -5531,8 +5531,20 @@ var require_client_h1 = __commonJS(function(exports, module) {
     finish() {
       assert(currentParser === null);
       assert(this.ptr != null);
-      assert(!this.paused);
       const { llhttp } = this;
+      if (this.paused) {
+        let data;
+        do {
+          llhttp.llhttp_resume(this.ptr);
+          this.paused = false;
+          data = this.socket.read() || EMPTY_BUF;
+          this.execute(data);
+        } while (this.paused && data.length > 0);
+        if (this.paused) {
+          llhttp.llhttp_resume(this.ptr);
+          this.paused = false;
+        }
+      }
       let ret;
       try {
         currentParser = this;
@@ -7016,8 +7028,12 @@ var require_redirect_handler = __commonJS(function(exports, module) {
       }
       const { origin, pathname, search } = util.parseURL(new URL(this.location, this.opts.origin && new URL(this.opts.path, this.opts.origin)));
       const path = search ? `${pathname}${search}` : pathname;
-      this.opts.headers = cleanRequestHeaders(this.opts.headers, statusCode === 303, this.opts.origin !== origin);
+      const crossOrigin = !this.opts.origin || new URL(this.opts.origin).origin !== origin;
+      this.opts.headers = cleanRequestHeaders(this.opts.headers, statusCode === 303, crossOrigin);
       this.opts.path = path;
+      if (crossOrigin && this.opts.servername != null) {
+        this.opts.servername = null;
+      }
       this.opts.origin = origin;
       this.opts.maxRedirections = 0;
       this.opts.query = null;
@@ -8263,7 +8279,7 @@ var require_proxy_agent = __commonJS(function(exports, module) {
       this[kInterceptors] = opts.interceptors?.ProxyAgent && Array.isArray(opts.interceptors.ProxyAgent) ? opts.interceptors.ProxyAgent : [];
       this[kRequestTls] = opts.requestTls;
       this[kProxyTls] = opts.proxyTls;
-      this[kProxyHeaders] = opts.headers || {};
+      this[kProxyHeaders] = { ...opts.headers };
       this[kTunnelProxy] = proxyTunnel;
       if (opts.auth && opts.token) {
         throw new InvalidArgumentError("opts.auth cannot be used in combination with opts.token");
@@ -8409,16 +8425,20 @@ var require_env_http_proxy_agent = __commonJS(function(exports, module) {
         });
       }
       const { httpProxy, httpsProxy, noProxy, ...agentOpts } = opts;
-      this[kNoProxyAgent] = new Agent(agentOpts);
+      const { connect, tls, requestTls } = agentOpts;
+      const connectOpts = typeof connect === "function" ? undefined : connect;
+      const tlsOpts = typeof tls === "object" ? tls : undefined;
+      this[kNoProxyAgent] = new Agent(requestTls && typeof connect !== "function" ? { ...agentOpts, connect: { ...requestTls, ...connect } } : agentOpts);
+      const proxyOpts = connectOpts || tlsOpts ? { ...agentOpts, requestTls: { ...tlsOpts, ...requestTls, ...connectOpts } } : agentOpts;
       const HTTP_PROXY = httpProxy ?? process.env.http_proxy ?? process.env.HTTP_PROXY;
       if (HTTP_PROXY) {
-        this[kHttpProxyAgent] = new ProxyAgent({ ...agentOpts, uri: HTTP_PROXY });
+        this[kHttpProxyAgent] = new ProxyAgent({ ...proxyOpts, uri: HTTP_PROXY });
       } else {
         this[kHttpProxyAgent] = this[kNoProxyAgent];
       }
       const HTTPS_PROXY = httpsProxy ?? process.env.https_proxy ?? process.env.HTTPS_PROXY;
       if (HTTPS_PROXY) {
-        this[kHttpsProxyAgent] = new ProxyAgent({ ...agentOpts, uri: HTTPS_PROXY });
+        this[kHttpsProxyAgent] = new ProxyAgent({ ...proxyOpts, uri: HTTPS_PROXY });
       } else {
         this[kHttpsProxyAgent] = this[kHttpProxyAgent];
       }
@@ -9470,6 +9490,7 @@ var require_api_stream = __commonJS(function(exports, module) {
       this.body = body;
       this.onInfo = onInfo || null;
       this.throwOnError = throwOnError || false;
+      this.responseStarted = false;
       if (util.isStream(body)) {
         body.on("error", (err) => {
           this.onError(err);
@@ -9523,11 +9544,14 @@ var require_api_stream = __commonJS(function(exports, module) {
             util.destroy(res, err);
           }
           this.callback = null;
-          this.runInAsyncScope(callback, null, err || null, { opaque, trailers });
+          if (callback) {
+            this.runInAsyncScope(callback, null, err || null, { opaque, trailers });
+          }
           if (err) {
             abort();
           }
         });
+        this.responseStarted = true;
       }
       res.on("drain", resume);
       this.res = res;
@@ -9554,7 +9578,7 @@ var require_api_stream = __commonJS(function(exports, module) {
       if (res) {
         this.res = null;
         util.destroy(res, err);
-      } else if (callback) {
+      } else if (callback && !this.responseStarted) {
         this.callback = null;
         queueMicrotask(() => {
           this.runInAsyncScope(callback, null, err, { opaque });
@@ -10740,6 +10764,7 @@ var require_global2 = __commonJS(function(exports, module) {
   var globalDispatcher = Symbol.for("undici.globalDispatcher.1");
   var { InvalidArgumentError } = require_errors();
   var Agent = require_agent();
+  var fallbackDispatcher;
   if (getGlobalDispatcher() === undefined) {
     setGlobalDispatcher(new Agent);
   }
@@ -10747,15 +10772,23 @@ var require_global2 = __commonJS(function(exports, module) {
     if (!agent || typeof agent.dispatch !== "function") {
       throw new InvalidArgumentError("Argument agent must implement Agent");
     }
-    Object.defineProperty(globalThis, globalDispatcher, {
-      value: agent,
-      writable: true,
-      enumerable: false,
-      configurable: false
-    });
+    try {
+      Object.defineProperty(globalThis, globalDispatcher, {
+        value: agent,
+        writable: true,
+        enumerable: false,
+        configurable: false
+      });
+    } catch (err) {
+      if (err instanceof TypeError) {
+        fallbackDispatcher = agent;
+        return;
+      }
+      throw err;
+    }
   }
   function getGlobalDispatcher() {
-    return globalThis[globalDispatcher];
+    return globalThis[globalDispatcher] ?? fallbackDispatcher;
   }
   module.exports = {
     setGlobalDispatcher,
@@ -15744,7 +15777,7 @@ var require_symbols5 = __commonJS(function(exports, module) {
 var require_util7 = __commonJS(function(exports, module) {
   var { kReadyState, kController, kResponse, kBinaryType, kWebSocketURL } = require_symbols5();
   var { states, opcodes } = require_constants5();
-  var { ErrorEvent, createFastMessageEvent } = require_events();
+  var { ErrorEvent, CloseEvent, createFastMessageEvent } = require_events();
   var { isUtf8 } = __require("node:buffer");
   var { collectASequenceOfCodePointsFast, removeHTTPWhitespace } = require_data_url();
   function isConnecting(ws) {
@@ -15817,10 +15850,20 @@ var require_util7 = __commonJS(function(exports, module) {
     if (response?.socket && !response.socket.destroyed) {
       response.socket.destroy();
     }
+    const wasConnecting = isConnecting(ws);
+    if (wasConnecting) {
+      ws[kReadyState] = states.CLOSED;
+    }
     if (reason) {
       fireEvent("error", ws, (type, init) => new ErrorEvent(type, init), {
         error: new Error(reason),
         message: reason
+      });
+    }
+    if (wasConnecting) {
+      fireEvent("close", ws, (type, init) => new CloseEvent(type, init), {
+        wasClean: false,
+        code: 1006
       });
     }
   }
@@ -15970,7 +16013,7 @@ var require_connection = __commonJS(function(exports, module) {
     kReceivedClose,
     kResponse
   } = require_symbols5();
-  var { fireEvent, failWebsocketConnection, isClosing, isClosed, isEstablished, parseExtensions } = require_util7();
+  var { fireEvent, failWebsocketConnection, isConnecting, isClosing, isClosed, isEstablished, parseExtensions } = require_util7();
   var { channels } = require_diagnostics();
   var { CloseEvent } = require_events();
   var { makeRequest } = require_request2();
@@ -16013,7 +16056,9 @@ var require_connection = __commonJS(function(exports, module) {
       dispatcher: options.dispatcher,
       processResponse(response) {
         if (response.type === "error" || response.status !== 101) {
-          failWebsocketConnection(ws, "Received network error or non-101 status code.");
+          if (isConnecting(ws)) {
+            failWebsocketConnection(ws, "Received network error or non-101 status code.");
+          }
           return;
         }
         if (protocols.length !== 0 && !response.headersList.get("Sec-WebSocket-Protocol")) {
@@ -22853,9 +22898,15 @@ var require_commonjs4 = __commonJS(function(exports) {
     return !isNaN(str) ? parseInt(str, 10) : str.charCodeAt(0);
   }
   function escapeBraces(str) {
+    if (str.indexOf("\\") === -1) {
+      return str;
+    }
     return str.replace(slashPattern, escSlash).replace(openPattern, escOpen).replace(closePattern, escClose).replace(commaPattern, escComma).replace(periodPattern, escPeriod);
   }
   function unescapeBraces(str) {
+    if (str.indexOf("\x00") === -1) {
+      return str;
+    }
     return str.replace(escSlashPattern, "\\").replace(escOpenPattern, "{").replace(escClosePattern, "}").replace(escCommaPattern, ",").replace(escPeriodPattern, ".");
   }
   function pushAll(target, items) {
@@ -23017,7 +23068,7 @@ var require_commonjs4 = __commonJS(function(exports) {
       incr *= -1;
       test = gte;
     }
-    const pad = n.some(isPadded);
+    const pad = isPadded(n[0]) || isPadded(n[1]);
     const cost = pad ? width : 1;
     let length = 0;
     for (let i = x;test(i, y) && N.length < max; i += incr) {
@@ -54521,6 +54572,23 @@ var require_unzip_stream = __commonJS(function(exports, module) {
   var SIG_CDIR64_RECORD_END = 101075792;
   var SIG_CDIR64_LOCATOR_END = 117853008;
   var SIG_CDIR_RECORD_END = 101010256;
+  var DATA_DESCRIPTOR_SIZE = 16;
+  var DATA_DESCRIPTOR64_SIZE = 24;
+  var MAX_PADDING = 28;
+  function isRecordAt(data, offset) {
+    for (var end = offset + MAX_PADDING;offset < end && data.readUInt16LE(offset) !== 19280; offset++)
+      ;
+    switch (data.readUInt32LE(offset)) {
+      case SIG_LOCAL_FILE_HEADER:
+      case SIG_CDIR_RECORD:
+      case SIG_CDIR64_RECORD_END:
+      case SIG_CDIR64_LOCATOR_END:
+      case SIG_CDIR_RECORD_END:
+        return true;
+      default:
+        return false;
+    }
+  }
   function UnzipStream(options) {
     if (!(this instanceof UnzipStream)) {
       return new UnzipStream(options);
@@ -54757,32 +54825,20 @@ var require_unzip_stream = __commonJS(function(exports, module) {
       var pattern = new Buffer(4);
       pattern.writeUInt32LE(SIG_DATA_DESCRIPTOR, 0);
       var zip64Mode = vars.extra.zip64Mode;
-      var extraSize = zip64Mode ? 20 : 12;
       var searchPattern = {
         pattern,
-        requiredExtraSize: extraSize
+        requiredExtraSize: DATA_DESCRIPTOR64_SIZE - 4 + MAX_PADDING + 4
       };
       var matcherStream = new MatcherStream(searchPattern, function(matchedChunk, sizeSoFar) {
-        var vars = self2._readDataDescriptor(matchedChunk, zip64Mode);
-        var compressedSizeMatches = vars.compressedSize === sizeSoFar;
-        if (!zip64Mode && !compressedSizeMatches && sizeSoFar >= FOUR_GIGS) {
-          var overflown = sizeSoFar - FOUR_GIGS;
-          while (overflown >= 0) {
-            compressedSizeMatches = vars.compressedSize === overflown;
-            if (compressedSizeMatches)
-              break;
-            overflown -= FOUR_GIGS;
-          }
-        }
-        if (!compressedSizeMatches) {
+        var descriptorSize = self2._matchDataDescriptor(matchedChunk, sizeSoFar, zip64Mode);
+        if (!descriptorSize) {
           return;
         }
         self2.state = states.FILE_DATA_END;
-        var sliceOffset = zip64Mode ? 24 : 16;
         if (self2.data.length > 0) {
-          self2.data = Buffer.concat([matchedChunk.slice(sliceOffset), self2.data]);
+          self2.data = Buffer.concat([matchedChunk.slice(descriptorSize), self2.data]);
         } else {
-          self2.data = matchedChunk.slice(sliceOffset);
+          self2.data = matchedChunk.slice(descriptorSize);
         }
         return true;
       });
@@ -54960,6 +55016,18 @@ var require_unzip_stream = __commonJS(function(exports, module) {
       index += vars.extraSize;
     }
     return result;
+  };
+  UnzipStream.prototype._matchDataDescriptor = function(data, sizeSoFar, zip64Mode) {
+    if (this._readDataDescriptor(data, true).compressedSize === sizeSoFar && isRecordAt(data, DATA_DESCRIPTOR64_SIZE)) {
+      return DATA_DESCRIPTOR64_SIZE;
+    }
+    if (zip64Mode) {
+      return 0;
+    }
+    if (this._readDataDescriptor(data, false).compressedSize === sizeSoFar % FOUR_GIGS && isRecordAt(data, DATA_DESCRIPTOR_SIZE)) {
+      return DATA_DESCRIPTOR_SIZE;
+    }
+    return 0;
   };
   UnzipStream.prototype._readDataDescriptor = function(data, zip64Mode) {
     if (zip64Mode) {
@@ -56689,7 +56757,8 @@ var require_symbols6 = __commonJS(function(exports, module) {
     kNoProxyAgent: Symbol("no proxy agent"),
     kHttpProxyAgent: Symbol("http proxy agent"),
     kHttpsProxyAgent: Symbol("https proxy agent"),
-    kSocks5ProxyAgent: Symbol("socks5 proxy agent")
+    kSocks5ProxyAgent: Symbol("socks5 proxy agent"),
+    kInterceptorKind: Symbol("interceptor kind")
   };
 });
 
@@ -57166,6 +57235,23 @@ var require_errors4 = __commonJS(function(exports, module) {
       return true;
     }
   }
+  var kProxyConnectionError = Symbol.for("undici.error.UND_ERR_PRX_CONN");
+
+  class ProxyConnectionError extends UndiciError {
+    constructor(cause, message, options = {}) {
+      super(message, { cause, ...options });
+      this.name = "ProxyConnectionError";
+      this.message = message || "Proxy Connection failed";
+      this.code = "UND_ERR_PRX_CONN";
+      this.cause = cause;
+    }
+    static [Symbol.hasInstance](instance) {
+      return instance && instance[kProxyConnectionError] === true;
+    }
+    get [kProxyConnectionError]() {
+      return true;
+    }
+  }
   var kMaxOriginsReachedError = Symbol.for("undici.error.UND_ERR_MAX_ORIGINS_REACHED");
 
   class MaxOriginsReachedError extends UndiciError {
@@ -57230,6 +57316,7 @@ var require_errors4 = __commonJS(function(exports, module) {
     RequestRetryError,
     ResponseError,
     SecureProxyConnectionError,
+    ProxyConnectionError,
     MaxOriginsReachedError,
     Socks5ProxyError,
     MessageSizeExceededError
@@ -58930,6 +59017,8 @@ var require_wrap_handler = __commonJS(function(exports, module) {
 var require_dispatcher2 = __commonJS(function(exports, module) {
   var EventEmitter = __require("node:events");
   var WrapHandler = require_wrap_handler();
+  var { InvalidArgumentError } = require_errors4();
+  var { kInterceptorKind } = require_symbols6();
   var wrapInterceptor = (dispatch) => (opts, handler) => dispatch(opts, WrapHandler.wrap(handler));
 
   class Dispatcher extends EventEmitter {
@@ -58945,6 +59034,7 @@ var require_dispatcher2 = __commonJS(function(exports, module) {
     compose(...args) {
       const interceptors = Array.isArray(args[0]) ? args[0] : args;
       let dispatch = this.dispatch.bind(this);
+      const orderSensitiveKinds = [];
       for (const interceptor of interceptors) {
         if (interceptor == null) {
           continue;
@@ -58952,11 +59042,19 @@ var require_dispatcher2 = __commonJS(function(exports, module) {
         if (typeof interceptor !== "function") {
           throw new TypeError(`invalid interceptor, expected function received ${typeof interceptor}`);
         }
+        if (interceptor[kInterceptorKind] != null) {
+          orderSensitiveKinds.push(interceptor[kInterceptorKind]);
+        }
         dispatch = interceptor(dispatch);
         dispatch = wrapInterceptor(dispatch);
         if (dispatch == null || typeof dispatch !== "function" || dispatch.length !== 2) {
           throw new TypeError("invalid interceptor");
         }
+      }
+      const cacheIndex = orderSensitiveKinds.indexOf("cache");
+      const redirectIndex = orderSensitiveKinds.indexOf("redirect");
+      if (cacheIndex !== -1 && redirectIndex !== -1 && cacheIndex < redirectIndex) {
+        throw new InvalidArgumentError("the cache interceptor must be composed after the redirect interceptor; composing the cache before the redirect disables the cache's cross-origin and credential redirect guards (GHSA-75VM-9G8F-99J4, GHSA-MQG3-3V4R-CM32, GHSA-4W7W-5XRC-9H26, GHSA-7XG3-FPHP-28HG)");
       }
       return new Proxy(this, {
         get: (target, key) => key === "dispatch" ? dispatch : target[key]
@@ -62645,7 +62743,9 @@ var require_client_h12 = __commonJS(function(exports, module) {
     const llhttpWasmData = process.env.JEST_WORKER_ID ? require_llhttp_wasm2() : undefined;
     let mod;
     let useWasmSIMD = true;
-    if (process.arch === "ppc64") {
+    if (process.arch === "riscv64") {
+      useWasmSIMD = false;
+    } else if (process.arch === "ppc64") {
       const [major, minor] = process.versions.node.split(".").map((n) => parseInt(n, 10));
       if (major < 24 || major === 24 && minor < 12) {
         useWasmSIMD = false;
@@ -62829,8 +62929,20 @@ var require_client_h12 = __commonJS(function(exports, module) {
     finish() {
       assert(currentParser === null);
       assert(this.ptr != null);
-      assert(!this.paused);
       const { llhttp } = this;
+      if (this.paused) {
+        let data;
+        do {
+          llhttp.llhttp_resume(this.ptr);
+          this.paused = false;
+          data = this.socket.read() || EMPTY_BUF;
+          this.execute(data);
+        } while (this.paused && data.length > 0);
+        if (this.paused) {
+          llhttp.llhttp_resume(this.ptr);
+          this.paused = false;
+        }
+      }
       let ret;
       try {
         currentParser = this;
@@ -63793,6 +63905,8 @@ var require_client_h22 = __commonJS(function(exports, module) {
   } = require_symbols6();
   var { channels } = require_diagnostics2();
   var kOpenStreams = Symbol("open streams");
+  var kHeldReplayAttempts = Symbol("held replay attempts");
+  var MAX_HELD_REPLAY_ATTEMPTS = 1;
   var extractBody;
   var http2;
   try {
@@ -63988,6 +64102,28 @@ var require_client_h22 = __commonJS(function(exports, module) {
       client[kPendingIdx] = client[kRunningIdx];
     }
   }
+  function registerHeldRefusal(request) {
+    const attempts = (request[kHeldReplayAttempts] ?? 0) + 1;
+    request[kHeldReplayAttempts] = attempts;
+    return attempts <= MAX_HELD_REPLAY_ATTEMPTS;
+  }
+  function refuseHeldRequests(client, err) {
+    const queue = client[kQueue];
+    const failed = [];
+    let j = client[kPendingIdx];
+    for (let i = client[kPendingIdx];i < queue.length; i++) {
+      const request = queue[i];
+      if (request != null && !registerHeldRefusal(request)) {
+        failed.push(request);
+      } else {
+        queue[j++] = request;
+      }
+    }
+    queue.length = j;
+    for (let i = 0;i < failed.length; i++) {
+      util.errorRequest(client, failed[i], err);
+    }
+  }
   function onHttp2SessionGoAway(errorCode) {
     const err = this[kError] || new SocketError(`HTTP/2: "GOAWAY" frame received with code ${errorCode}`, util.getSocketInfo(this[kSocket]));
     const client = this[kClient];
@@ -64038,8 +64174,12 @@ var require_client_h22 = __commonJS(function(exports, module) {
     if (this[kHTTP2Session] !== null) {
       this[kHTTP2Session].destroy(err);
     }
+    const held = client[kRunning] === 0;
     client[kPendingIdx] = client[kRunningIdx];
     assert(client[kRunning] === 0);
+    if (held) {
+      refuseHeldRequests(client, err);
+    }
     client.emit("disconnect", client[kUrl], [client], err);
     client[kResume]();
   }
@@ -64924,6 +65064,10 @@ var require_client2 = __commonJS(function(exports, module) {
       const request = client[kQueue][client[kPendingIdx]];
       if (request === null) {
         return;
+      }
+      if (request.aborted) {
+        client[kQueue].splice(client[kPendingIdx], 1);
+        continue;
       }
       if (client[kUrl].protocol === "https:" && client[kServerName] !== request.servername) {
         if (client[kRunning] > 0) {
@@ -66334,7 +66478,7 @@ var require_proxy_agent2 = __commonJS(function(exports, module) {
   var Agent = require_agent2();
   var Pool = require_pool2();
   var DispatcherBase = require_dispatcher_base2();
-  var { InvalidArgumentError, RequestAbortedError, SecureProxyConnectionError } = require_errors4();
+  var { InvalidArgumentError, RequestAbortedError, SecureProxyConnectionError, ProxyConnectionError } = require_errors4();
   var buildConnector = require_connect2();
   var Client = require_client2();
   var { channels } = require_diagnostics2();
@@ -66423,7 +66567,7 @@ var require_proxy_agent2 = __commonJS(function(exports, module) {
       this[kProxy] = { uri: href, protocol };
       this[kRequestTls] = opts.requestTls;
       this[kProxyTls] = opts.proxyTls;
-      this[kProxyHeaders] = opts.headers || {};
+      this[kProxyHeaders] = { ...opts.headers };
       this[kTunnelProxy] = proxyTunnel;
       if (opts.auth && opts.token) {
         throw new InvalidArgumentError("opts.auth cannot be used in combination with opts.token");
@@ -66515,6 +66659,8 @@ var require_proxy_agent2 = __commonJS(function(exports, module) {
           } catch (err) {
             if (err.code === "ERR_TLS_CERT_ALTNAME_INVALID") {
               callback(new SecureProxyConnectionError(err));
+            } else if (err.code === "UND_ERR_SOCKET") {
+              callback(new ProxyConnectionError(err));
             } else {
               callback(err);
             }
@@ -66596,16 +66742,20 @@ var require_env_http_proxy_agent2 = __commonJS(function(exports, module) {
       super();
       this.#opts = opts;
       const { httpProxy, httpsProxy, noProxy, ...agentOpts } = opts;
-      this[kNoProxyAgent] = new Agent(agentOpts);
+      const { connect, tls, requestTls } = agentOpts;
+      const connectOpts = typeof connect === "function" ? undefined : connect;
+      const tlsOpts = typeof tls === "object" ? tls : undefined;
+      this[kNoProxyAgent] = new Agent(requestTls && typeof connect !== "function" ? { ...agentOpts, connect: { ...requestTls, ...connect } } : agentOpts);
+      const proxyOpts = connectOpts || tlsOpts ? { ...agentOpts, requestTls: { ...tlsOpts, ...requestTls, ...connectOpts } } : agentOpts;
       const HTTP_PROXY = httpProxy ?? process.env.http_proxy ?? process.env.HTTP_PROXY;
       if (HTTP_PROXY) {
-        this[kHttpProxyAgent] = new ProxyAgent({ ...agentOpts, uri: HTTP_PROXY });
+        this[kHttpProxyAgent] = new ProxyAgent({ ...proxyOpts, uri: HTTP_PROXY });
       } else {
         this[kHttpProxyAgent] = this[kNoProxyAgent];
       }
       const HTTPS_PROXY = httpsProxy ?? process.env.https_proxy ?? process.env.HTTPS_PROXY;
       if (HTTPS_PROXY) {
-        this[kHttpsProxyAgent] = new ProxyAgent({ ...agentOpts, uri: HTTPS_PROXY });
+        this[kHttpsProxyAgent] = new ProxyAgent({ ...proxyOpts, uri: HTTPS_PROXY });
       } else {
         this[kHttpsProxyAgent] = this[kHttpProxyAgent];
       }
@@ -66701,7 +66851,7 @@ var require_env_http_proxy_agent2 = __commonJS(function(exports, module) {
 var require_retry_handler2 = __commonJS(function(exports, module) {
   var assert = __require("node:assert");
   var { kRetryHandlerDefaultRetry } = require_symbols6();
-  var { RequestRetryError } = require_errors4();
+  var { RequestRetryError, RequestAbortedError } = require_errors4();
   var WrapHandler = require_wrap_handler();
   var {
     isDisturbed,
@@ -66889,6 +67039,10 @@ var require_retry_handler2 = __commonJS(function(exports, module) {
       this.handler.onRequestUpgrade?.(this.controllerProxy, statusCode, headers, socket);
     }
     static [kRetryHandlerDefaultRetry](err, { state, opts }, cb) {
+      if (typeof err !== "object" || err === null) {
+        cb(err || new RequestAbortedError);
+        return;
+      }
       const { statusCode, code, headers } = err;
       const { method, retryOptions } = opts;
       const {
@@ -67182,7 +67336,7 @@ var require_readable4 = __commonJS(function(exports, module) {
         err = new RequestAbortedError;
       }
       if (err) {
-        this[kAbort]();
+        this[kAbort](err);
       }
       if (!this[kUsed]) {
         setImmediate(callback, err);
@@ -67710,6 +67864,7 @@ var require_api_stream2 = __commonJS(function(exports, module) {
       this.trailers = null;
       this.body = body;
       this.onInfo = onInfo || null;
+      this.responseStarted = false;
       if (util.isStream(body)) {
         body.on("error", (err) => {
           this.onError(err);
@@ -67755,11 +67910,14 @@ var require_api_stream2 = __commonJS(function(exports, module) {
           util.destroy(res, err);
         }
         this.callback = null;
-        this.runInAsyncScope(callback, null, err || null, { opaque, trailers });
+        if (callback) {
+          this.runInAsyncScope(callback, null, err || null, { opaque, trailers });
+        }
         if (err) {
           abort();
         }
       });
+      this.responseStarted = true;
       res.on("drain", resume);
       this.res = res;
       const needDrain = res.writableNeedDrain !== undefined ? res.writableNeedDrain : res._writableState?.needDrain;
@@ -67785,7 +67943,7 @@ var require_api_stream2 = __commonJS(function(exports, module) {
       if (res) {
         this.res = null;
         util.destroy(res, err);
-      } else if (callback) {
+      } else if (callback && !this.responseStarted) {
         this.callback = null;
         queueMicrotask(() => {
           this.runInAsyncScope(callback, null, err, { opaque });
@@ -70053,8 +70211,9 @@ var require_redirect_handler2 = __commonJS(function(exports, module) {
         this.opts.body = null;
       }
       this.location = this.history.length >= this.maxRedirections || util.isDisturbed(this.opts.body) || redirectableStatusCodes.indexOf(statusCode) === -1 ? null : headers.location;
-      if (this.opts.origin) {
-        this.history.push(new URL(this.opts.path, this.opts.origin));
+      const requestUrl = this.opts.origin ? buildRequestUrl(this.opts.origin, this.opts.path) : undefined;
+      if (requestUrl) {
+        this.history.push(requestUrl);
       }
       if (!this.location) {
         this.handler.onResponseStart?.(controller, statusCode, headers, statusMessage);
@@ -70065,7 +70224,7 @@ var require_redirect_handler2 = __commonJS(function(exports, module) {
         headers: { ...headers },
         receivedAt: Date.now()
       });
-      const { origin, pathname, search } = util.parseURL(new URL(this.location, this.opts.origin && new URL(this.opts.path, this.opts.origin)));
+      const { origin, pathname, search } = util.parseURL(new URL(this.location, requestUrl));
       const path = search ? `${pathname}${search}` : pathname;
       const redirectUrlString = `${origin}${path}`;
       for (const historyUrl of this.history) {
@@ -70073,8 +70232,12 @@ var require_redirect_handler2 = __commonJS(function(exports, module) {
           throw new InvalidArgumentError(`Redirect loop detected. Cannot redirect to ${origin}. This typically happens when using a Client or Pool with cross-origin redirects. Use an Agent for cross-origin redirects.`);
         }
       }
-      this.opts.headers = cleanRequestHeaders(this.opts.headers, statusCode === 303, this.opts.origin !== origin);
+      const crossOrigin = !this.opts.origin || new URL(this.opts.origin).origin !== origin;
+      this.opts.headers = cleanRequestHeaders(this.opts.headers, statusCode === 303, crossOrigin);
       this.opts.path = path;
+      if (crossOrigin && this.opts.servername != null) {
+        this.opts.servername = null;
+      }
       this.opts.origin = origin;
       this.opts.query = null;
     }
@@ -70093,6 +70256,13 @@ var require_redirect_handler2 = __commonJS(function(exports, module) {
     onResponseError(controller, error) {
       this.handler.onResponseError?.(controller, error);
     }
+  }
+  function buildRequestUrl(origin, path) {
+    const base = new URL(origin);
+    if (typeof path === "string" && path[0] === "/") {
+      return new URL(`${base.origin}${path}`);
+    }
+    return new URL(path, base);
   }
   function shouldRemoveHeader(header, removeContent, unknownOrigin) {
     if (header.length === 4) {
@@ -70141,8 +70311,9 @@ var require_redirect_handler2 = __commonJS(function(exports, module) {
 // node_modules/@octokit/action/node_modules/undici/lib/interceptor/redirect.js
 var require_redirect2 = __commonJS(function(exports, module) {
   var RedirectHandler = require_redirect_handler2();
+  var { kInterceptorKind } = require_symbols6();
   function createRedirectInterceptor({ maxRedirections: defaultMaxRedirections } = {}) {
-    return (dispatch) => {
+    const interceptor = (dispatch) => {
       return function Intercept(opts, handler) {
         const { maxRedirections = defaultMaxRedirections, ...rest } = opts;
         if (maxRedirections == null || maxRedirections === 0) {
@@ -70153,6 +70324,8 @@ var require_redirect2 = __commonJS(function(exports, module) {
         return dispatch(dispatchOpts, redirectHandler);
       };
     };
+    interceptor[kInterceptorKind] = "redirect";
+    return interceptor;
   }
   module.exports = createRedirectInterceptor;
 });
@@ -70288,7 +70461,7 @@ var require_dump2 = __commonJS(function(exports, module) {
       return super.onResponseStart(controller, statusCode, headers, statusMessage);
     }
     onResponseError(controller, err) {
-      super.onResponseError(controller, this.aborted === true ? this.reason : err);
+      super.onResponseError(controller, this.aborted === true ? this.reason ?? err ?? new RequestAbortedError : err);
     }
     onResponseData(controller, chunk) {
       this.#size = this.#size + chunk.length;
@@ -70302,7 +70475,7 @@ var require_dump2 = __commonJS(function(exports, module) {
     }
     onResponseEnd(controller, trailers) {
       if (this.aborted === true) {
-        super.onResponseError(controller, this.reason);
+        super.onResponseError(controller, this.reason ?? new RequestAbortedError);
         return;
       }
       super.onResponseEnd(controller, this.#dumped ? {} : trailers);
@@ -70744,8 +70917,17 @@ var require_cache2 = __commonJS(function(exports, module) {
   var MAX_DELTA_SECONDS = 2147483647;
   var RESTRICTIVE_DIRECTIVE_NAMES = ["no-store", "private", "no-cache"];
   var kInvalidCacheControlDirectives = Symbol("invalid cache-control directives");
+  function isOWS(code) {
+    return code === 32 || code === 9;
+  }
   function trimOWS(value) {
-    return value.replace(/^[\t ]+|[\t ]+$/g, "");
+    let start = 0;
+    let end = value.length;
+    while (start < end && isOWS(value.charCodeAt(start)))
+      start++;
+    while (end > start && isOWS(value.charCodeAt(end - 1)))
+      end--;
+    return start === 0 && end === value.length ? value : value.substring(start, end);
   }
   function arrayIncludes(array, value) {
     for (let i = 0;i < array.length; i++) {
@@ -70756,10 +70938,16 @@ var require_cache2 = __commonJS(function(exports, module) {
     return false;
   }
   function trimOWSStart(value) {
-    return value.replace(/^[\t ]+/, "");
+    let start = 0;
+    while (start < value.length && isOWS(value.charCodeAt(start)))
+      start++;
+    return start === 0 ? value : value.substring(start);
   }
   function trimOWSEnd(value) {
-    return value.replace(/[\t ]+$/, "");
+    let end = value.length;
+    while (end > 0 && isOWS(value.charCodeAt(end - 1)))
+      end--;
+    return end === value.length ? value : value.substring(0, end);
   }
   function findUnescapedQuote(value, start) {
     let escaped = false;
@@ -70972,6 +71160,34 @@ var require_cache2 = __commonJS(function(exports, module) {
       throw new TypeError(`expected value.etag to be string, got ${typeof value.etag}`);
     }
   }
+  var COALESCE_THRESHOLD = 64 * 1024;
+  var COALESCE_MAX_CHUNKS = 1024;
+  function createBodyChunkCoalescer(body) {
+    let pendingChunks = [];
+    let pendingSize = 0;
+    const flush = () => {
+      if (pendingChunks.length === 1) {
+        body.push(pendingChunks[0]);
+      } else if (pendingChunks.length > 1) {
+        body.push(Buffer.concat(pendingChunks, pendingSize));
+      }
+      pendingChunks = [];
+      pendingSize = 0;
+    };
+    const push = (chunk) => {
+      if (chunk.byteLength >= COALESCE_THRESHOLD) {
+        flush();
+        body.push(chunk);
+      } else {
+        pendingChunks.push(chunk);
+        pendingSize += chunk.byteLength;
+        if (pendingSize >= COALESCE_THRESHOLD || pendingChunks.length >= COALESCE_MAX_CHUNKS) {
+          flush();
+        }
+      }
+    };
+    return { push, flush };
+  }
   function parseCacheControlHeader(header) {
     const output = {};
     const invalidNumericDirectives = new Set;
@@ -71088,7 +71304,9 @@ var require_cache2 = __commonJS(function(exports, module) {
                 output[key] = true;
               } else if (output[key] !== true) {
                 if (key in output) {
-                  output[key] = output[key].concat(headers);
+                  for (let j = 0;j < headers.length; j++) {
+                    output[key].push(headers[j]);
+                  }
                 } else {
                   output[key] = headers;
                 }
@@ -71099,7 +71317,7 @@ var require_cache2 = __commonJS(function(exports, module) {
                 output[key] = true;
               } else if (output[key] !== true) {
                 if (key in output) {
-                  output[key] = output[key].concat(fieldName);
+                  output[key].push(fieldName);
                 } else {
                   output[key] = [fieldName];
                 }
@@ -71176,6 +71394,43 @@ var require_cache2 = __commonJS(function(exports, module) {
   function isInvalidOrWildcardVaryHeader(varyHeader) {
     return hasVaryStar(varyHeader) || parseVaryHeader(varyHeader, {}) === undefined;
   }
+  function revalidationResponseAddsVary(cachedValue, varyDirectives) {
+    if (!varyDirectives) {
+      return false;
+    }
+    for (const key in varyDirectives) {
+      if (cachedValue.vary == null || !Object.hasOwn(cachedValue.vary, key)) {
+        return true;
+      }
+    }
+    return false;
+  }
+  function revalidationResponseChangesVary(cachedValue, varyDirectives) {
+    if (!varyDirectives) {
+      return false;
+    }
+    if (revalidationResponseAddsVary(cachedValue, varyDirectives)) {
+      return true;
+    }
+    for (const key in cachedValue.vary) {
+      if (!Object.hasOwn(varyDirectives, key)) {
+        return true;
+      }
+    }
+    return false;
+  }
+  function revalidationTargetMatchesCacheKey(cacheKey, history) {
+    if (!Array.isArray(history) || history.length === 0) {
+      return true;
+    }
+    try {
+      const cachedUrl = new URL(cacheKey.path, cacheKey.origin);
+      const responseUrl = history[history.length - 1];
+      return responseUrl.origin === cachedUrl.origin && responseUrl.pathname === cachedUrl.pathname && responseUrl.search === cachedUrl.search;
+    } catch {
+      return false;
+    }
+  }
   function isEtagUsable(etag) {
     if (etag.length <= 2) {
       return false;
@@ -71187,6 +71442,21 @@ var require_cache2 = __commonJS(function(exports, module) {
       return etag.length !== 4;
     }
     return false;
+  }
+  function revalidationEtagMatchesCachedValue(cachedValue, headers) {
+    if (!Object.hasOwn(headers ?? {}, "etag")) {
+      return true;
+    }
+    const responseEtag = headers.etag;
+    const cachedEtag = cachedValue.etag;
+    if (typeof responseEtag !== "string" || typeof cachedEtag !== "string" || !isEtagUsable(responseEtag) || !isEtagUsable(cachedEtag)) {
+      return false;
+    }
+    if (!responseEtag.startsWith("W/")) {
+      return responseEtag === cachedEtag;
+    }
+    const cachedOpaqueTag = cachedEtag.startsWith("W/") ? cachedEtag.slice(2) : cachedEtag;
+    return responseEtag.slice(2) === cachedOpaqueTag;
   }
   function assertCacheStore(store, name = "CacheStore") {
     if (typeof store !== "object" || store === null) {
@@ -71229,15 +71499,21 @@ var require_cache2 = __commonJS(function(exports, module) {
     normalizeHeaders,
     assertCacheKey,
     assertCacheValue,
+    createBodyChunkCoalescer,
     parseCacheControlHeader,
     hasInvalidCacheControlDirective,
     parseVaryHeader,
     hasVaryStar,
+    revalidationResponseAddsVary,
+    revalidationResponseChangesVary,
+    revalidationTargetMatchesCacheKey,
     isInvalidOrWildcardVaryHeader,
     isEtagUsable,
+    revalidationEtagMatchesCachedValue,
     assertCacheMethods,
     assertCacheStore,
-    makeDeduplicationKey
+    makeDeduplicationKey,
+    trimOWS
   };
 });
 
@@ -71745,10 +72021,15 @@ var require_cache_handler = __commonJS(function(exports, module) {
   var {
     parseCacheControlHeader,
     hasInvalidCacheControlDirective,
+    revalidationResponseChangesVary,
+    revalidationTargetMatchesCacheKey,
     parseVaryHeader,
     hasVaryStar,
     isInvalidOrWildcardVaryHeader,
-    isEtagUsable
+    isEtagUsable,
+    trimOWS,
+    revalidationEtagMatchesCachedValue,
+    revalidationResponseAddsVary
   } = require_cache2();
   var { parseHttpDate } = require_date();
   function noop() {}
@@ -71778,9 +72059,6 @@ var require_cache_handler = __commonJS(function(exports, module) {
   ];
   var MAX_RESPONSE_AGE = 2147483647000;
   var REVALIDATION_ONLY_RETENTION = 86400000;
-  function trimOWS(value) {
-    return value.replace(/^[\t ]+|[\t ]+$/g, "");
-  }
   function arrayIncludes(array, value) {
     for (let i = 0;i < array.length; i++) {
       if (array[i] === value) {
@@ -71874,12 +72152,14 @@ var require_cache_handler = __commonJS(function(exports, module) {
     #replaying304 = false;
     #suppress304End = false;
     #pending304End;
-    constructor({ store, type, cacheByDefault }, cacheKey, handler) {
+    #onInvalidRevalidation;
+    constructor({ store, type, cacheByDefault, onInvalidRevalidation }, cacheKey, handler) {
       this.#store = store;
       this.#cacheType = type;
       this.#cacheByDefault = cacheByDefault;
       this.#cacheKey = cacheKey;
       this.#handler = handler;
+      this.#onInvalidRevalidation = onInvalidRevalidation;
     }
     onRequestStart(controller, context) {
       this.#writeStream?.destroy();
@@ -72041,6 +72321,20 @@ var require_cache_handler = __commonJS(function(exports, module) {
           if (!cachedValue) {
             downstreamOnHeaders();
             finish304();
+            return;
+          }
+          const targetMatches = revalidationTargetMatchesCacheKey(this.#cacheKey, this.#history);
+          const refetch = targetMatches && (!revalidationEtagMatchesCachedValue(cachedValue, resHeaders) || revalidationResponseAddsVary(cachedValue, varyDirectives));
+          if (!targetMatches || refetch || revalidationResponseChangesVary(cachedValue, varyDirectives)) {
+            if (util.isStream(cachedValue.body)) {
+              cachedValue.body.on("error", noop).destroy();
+            }
+            deleteCachedValue(this.#store, this.#cacheKey);
+            downstreamOnHeaders();
+            finish304();
+            if (refetch) {
+              this.#onInvalidRevalidation?.(this.#cacheKey);
+            }
             return;
           }
           value.statusCode = cachedValue.statusCode;
@@ -72300,7 +72594,7 @@ var require_cache_handler = __commonJS(function(exports, module) {
     if (typeof ageValue !== "string" || !/^[\t ]*[0-9]+[\t ]*$/.test(ageValue)) {
       return MAX_RESPONSE_AGE;
     }
-    const age = BigInt(ageValue.replace(/^[\t ]+|[\t ]+$/g, ""));
+    const age = BigInt(trimOWS(ageValue));
     if (age >= BigInt(MAX_RESPONSE_AGE / 1000)) {
       return MAX_RESPONSE_AGE;
     }
@@ -72424,7 +72718,7 @@ var require_cache_handler = __commonJS(function(exports, module) {
 var require_memory_cache_store = __commonJS(function(exports, module) {
   var { Writable } = __require("node:stream");
   var { EventEmitter } = __require("node:events");
-  var { assertCacheKey, assertCacheValue } = require_cache2();
+  var { assertCacheKey, assertCacheValue, createBodyChunkCoalescer } = require_cache2();
 
   class MemoryCacheStore extends EventEmitter {
     #maxCount = 1024;
@@ -72491,6 +72785,7 @@ var require_memory_cache_store = __commonJS(function(exports, module) {
       const topLevelKey = `${key.origin}:${key.path}`;
       const store = this;
       const entry = { ...key, ...val, body: [], size: 0 };
+      const coalescer = createBodyChunkCoalescer(entry.body);
       return new Writable({
         write(chunk, encoding, callback) {
           if (typeof chunk === "string") {
@@ -72500,11 +72795,12 @@ var require_memory_cache_store = __commonJS(function(exports, module) {
           if (entry.size >= store.#maxEntrySize) {
             this.destroy();
           } else {
-            entry.body.push(chunk);
+            coalescer.push(chunk);
           }
           callback(null);
         },
         final(callback) {
+          coalescer.flush();
           let entries = store.#entries.get(topLevelKey);
           if (!entries) {
             entries = [];
@@ -72680,13 +72976,17 @@ var require_cache3 = __commonJS(function(exports, module) {
     assertCacheMethods,
     makeCacheKey,
     normalizeHeaders,
+    revalidationResponseAddsVary,
+    revalidationTargetMatchesCacheKey,
     parseCacheControlHeader,
     isInvalidOrWildcardVaryHeader,
     parseVaryHeader,
-    isEtagUsable
+    trimOWS,
+    revalidationEtagMatchesCachedValue
   } = require_cache2();
   var { AbortError } = require_errors4();
   var { parseHttpDate } = require_date();
+  var { kInterceptorKind } = require_symbols6();
   function assertCacheOrigins(origins, name) {
     if (origins === undefined)
       return;
@@ -72701,9 +73001,6 @@ var require_cache3 = __commonJS(function(exports, module) {
     }
   }
   var nop = () => {};
-  function trimOWS(value) {
-    return value.replace(/^[\t ]+|[\t ]+$/g, "");
-  }
   function arrayIncludes(array, value) {
     for (let i = 0;i < array.length; i++) {
       if (array[i] === value) {
@@ -72731,6 +73028,27 @@ var require_cache3 = __commonJS(function(exports, module) {
       }
     }
     return false;
+  }
+  var defaultPorts = { "http:": "80", "https:": "443" };
+  function hostHeaderMatchesOrigin(headers, origin) {
+    if (!Object.hasOwn(headers, "host")) {
+      return true;
+    }
+    const host = headers.host;
+    if (typeof host !== "string") {
+      return false;
+    }
+    let url;
+    try {
+      url = new URL(origin);
+    } catch {
+      return false;
+    }
+    const value = host.toLowerCase();
+    if (value === url.host) {
+      return true;
+    }
+    return url.port === "" && defaultPorts[url.protocol] !== undefined && value === `${url.host}:${defaultPorts[url.protocol]}`;
   }
   function needsRevalidation(result, cacheControlDirectives, { headers = {} }) {
     if (cacheControlDirectives?.["no-cache"]) {
@@ -72761,17 +73079,6 @@ var require_cache3 = __commonJS(function(exports, module) {
   function revalidationResponseUpdatesCacheControl(headers) {
     return headers["cache-control"] !== undefined;
   }
-  function revalidationResponseAddsVary(result, varyDirectives) {
-    if (!varyDirectives) {
-      return false;
-    }
-    for (const key in varyDirectives) {
-      if (result.vary == null || !Object.hasOwn(result.vary, key)) {
-        return true;
-      }
-    }
-    return false;
-  }
   function deleteCachedValue(store, cacheKey) {
     try {
       store.delete(cacheKey)?.catch?.(nop);
@@ -72799,34 +73106,6 @@ var require_cache3 = __commonJS(function(exports, module) {
       }
     }
     return headers;
-  }
-  function revalidationTargetMatchesCacheKey(cacheKey, context) {
-    const history = context?.history;
-    if (!Array.isArray(history) || history.length === 0) {
-      return true;
-    }
-    try {
-      const cachedUrl = new URL(cacheKey.path, cacheKey.origin);
-      const responseUrl = history[history.length - 1];
-      return responseUrl.origin === cachedUrl.origin && responseUrl.pathname === cachedUrl.pathname && responseUrl.search === cachedUrl.search;
-    } catch {
-      return false;
-    }
-  }
-  function revalidationEtagMatchesCachedValue(result, headers) {
-    if (!Object.hasOwn(headers, "etag")) {
-      return true;
-    }
-    const responseEtag = headers.etag;
-    const cachedEtag = result.etag;
-    if (typeof responseEtag !== "string" || typeof cachedEtag !== "string" || !isEtagUsable(responseEtag) || !isEtagUsable(cachedEtag)) {
-      return false;
-    }
-    if (!responseEtag.startsWith("W/")) {
-      return responseEtag === cachedEtag;
-    }
-    const cachedOpaqueTag = cachedEtag.startsWith("W/") ? cachedEtag.slice(2) : cachedEtag;
-    return responseEtag.slice(2) === cachedOpaqueTag;
   }
   function isStale(result, cacheControlDirectives, cacheType) {
     const now = Date.now();
@@ -72979,17 +73258,22 @@ var require_cache3 = __commonJS(function(exports, module) {
         sendCachedValue(handler, opts, result, age, null, true);
         queueMicrotask(() => {
           const headers = makeRevalidationHeaders(opts, result);
-          dispatch({
-            ...opts,
-            headers
-          }, new CacheHandler(globalOpts, cacheKey, {
+          const updateCacheOnly = {
             onRequestStart() {},
             onRequestUpgrade() {},
             onResponseStart() {},
             onResponseData() {},
             onResponseEnd() {},
             onResponseError() {}
-          }));
+          };
+          const backgroundRefetch = () => {
+            deleteCachedValue(globalOpts.store, cacheKey);
+            dispatch(opts, new CacheHandler(globalOpts, cacheKey, updateCacheOnly));
+          };
+          dispatch({
+            ...opts,
+            headers
+          }, new CacheHandler({ ...globalOpts, onInvalidRevalidation: backgroundRefetch }, cacheKey, updateCacheOnly));
         });
         return true;
       }
@@ -73014,7 +73298,7 @@ var require_cache3 = __commonJS(function(exports, module) {
       }, new CacheRevalidationHandler((success, context, statusCode, headers) => {
         if (success) {
           if (statusCode === 304) {
-            if (!revalidationTargetMatchesCacheKey(cacheKey, context) || !revalidationEtagMatchesCachedValue(result, headers) || revalidationResponseDisallowsCachedReuse(globalOpts.type, headers)) {
+            if (!revalidationTargetMatchesCacheKey(cacheKey, context?.history) || !revalidationEtagMatchesCachedValue(result, headers) || revalidationResponseDisallowsCachedReuse(globalOpts.type, headers)) {
               return refetch();
             }
             if (revalidationResponseUpdatesCacheControl(headers)) {
@@ -73067,7 +73351,7 @@ var require_cache3 = __commonJS(function(exports, module) {
         safeMethodsToNotCache.push(method);
       }
     }
-    return (dispatch) => {
+    const interceptor = (dispatch) => {
       return (opts, handler) => {
         if (!opts.origin || arrayIncludes(safeMethodsToNotCache, opts.method)) {
           return dispatch(opts, handler);
@@ -73097,6 +73381,12 @@ var require_cache3 = __commonJS(function(exports, module) {
         };
         const reqCacheControl = opts.headers?.["cache-control"] ? parseCacheControlHeader(opts.headers["cache-control"]) : hasPragmaNoCache(opts.headers) ? { "no-cache": true } : undefined;
         if (reqCacheControl?.["no-store"]) {
+          return dispatch(opts, handler);
+        }
+        if (!hostHeaderMatchesOrigin(opts.headers, opts.origin)) {
+          if (reqCacheControl?.["only-if-cached"] && arrayIncludes(util.safeHTTPMethods, opts.method)) {
+            return handleUncachedResponse(dispatch, globalOpts, undefined, handler, opts, reqCacheControl);
+          }
           return dispatch(opts, handler);
         }
         const cacheKey = makeCacheKey(opts);
@@ -73132,6 +73422,8 @@ var require_cache3 = __commonJS(function(exports, module) {
         }
       };
     };
+    interceptor[kInterceptorKind] = "cache";
+    return interceptor;
   };
 });
 
@@ -73804,6 +74096,7 @@ var require_deduplicate = __commonJS(function(exports, module) {
   var util = require_util13();
   var DeduplicationHandler = require_deduplication_handler();
   var { normalizeHeaders, makeCacheKey, makeDeduplicationKey } = require_cache2();
+  var { kInterceptorKind } = require_symbols6();
   var pendingRequestsChannel = diagnosticsChannel.channel("undici:request:pending-requests");
   module.exports = (opts = {}) => {
     const {
@@ -73835,7 +74128,7 @@ var require_deduplicate = __commonJS(function(exports, module) {
     const skipHeaderNamesSet = new Set(skipHeaderNames.map((name) => name.toLowerCase()));
     const excludeHeaderNamesSet = new Set(excludeHeaderNames.map((name) => name.toLowerCase()));
     const pendingRequests = new Map;
-    return (dispatch) => {
+    const interceptor = (dispatch) => {
       return (opts, handler) => {
         if (!opts.origin || methods.includes(opts.method) === false) {
           return dispatch(opts, handler);
@@ -73873,13 +74166,15 @@ var require_deduplicate = __commonJS(function(exports, module) {
         return dispatch(opts, deduplicationHandler);
       };
     };
+    interceptor[kInterceptorKind] = "deduplicate";
+    return interceptor;
   };
 });
 
 // node_modules/@octokit/action/node_modules/undici/lib/cache/sqlite-cache-store.js
 var require_sqlite_cache_store = __commonJS(function(exports, module) {
   var { Writable } = __require("node:stream");
-  var { assertCacheKey, assertCacheValue } = require_cache2();
+  var { assertCacheKey, assertCacheValue, createBodyChunkCoalescer } = require_cache2();
   var DatabaseSync;
   var VERSION = 4;
   var MAX_ENTRY_SIZE = 2 * 1000 * 1000 * 1000;
@@ -74051,19 +74346,21 @@ var require_sqlite_cache_store = __commonJS(function(exports, module) {
       assertCacheValue(value);
       let size = 0;
       const body = [];
+      const coalescer = createBodyChunkCoalescer(body);
       const store = this;
       return new Writable({
         decodeStrings: true,
         write(chunk, encoding, callback) {
           size += chunk.byteLength;
           if (size < store.#maxEntrySize) {
-            body.push(chunk);
+            coalescer.push(chunk);
           } else {
             this.destroy();
           }
           callback();
         },
         final(callback) {
+          coalescer.flush();
           store.set(key, { ...value, body });
           callback();
         }
@@ -80242,9 +80539,11 @@ var require_eventsource2 = __commonJS(function(exports, module) {
   var { parseMIMEType } = require_data_url2();
   var { createFastMessageEvent } = require_events2();
   var { isNetworkError } = require_response2();
-  var { kEnumerableProperty } = require_util13();
+  var { isValidHeaderValue, kEnumerableProperty } = require_util13();
   var { environmentSettingsObject } = require_util14();
   var { getGlobalDispatcher } = require_global4();
+  var { isomorphicDecode } = require_infra();
+  var textEncoder = new TextEncoder;
   var experimentalWarned = false;
   var defaultReconnectionTime = 3000;
   var CONNECTING = 0;
@@ -80382,8 +80681,12 @@ var require_eventsource2 = __commonJS(function(exports, module) {
       setTimeout(() => {
         if (this.#readyState !== CONNECTING)
           return;
+        this.#request.headersList.delete("last-event-id", true);
         if (this.#state.lastEventId.length) {
-          this.#request.headersList.set("last-event-id", this.#state.lastEventId, true);
+          const lastEventId = isomorphicDecode(textEncoder.encode(this.#state.lastEventId));
+          if (isValidHeaderValue(lastEventId)) {
+            this.#request.headersList.set("last-event-id", lastEventId, true);
+          }
         }
         this.#connect();
       }, this.#state.reconnectionTime)?.unref();
@@ -116787,7 +117090,21 @@ var customFormat = /^-?\d+n$/;
 var bigIntsStringify = /([\[:])?"(-?\d+)n"($|\s*[,\}\]])/g;
 var noiseStringify = /([\[:])?("-?\d+n+)n("$|"\s*[,\}\]])/g;
 var isUnstringifiable = (val) => val === undefined || typeof val === "function" || typeof val === "symbol";
-var isRawJSON = (val) => val !== null && typeof val === "object" && val.constructor && val.constructor.name === "RawJSON";
+var isRawJSON = (val) => typeof JSON.isRawJSON === "function" && JSON.isRawJSON(val);
+var decodeMarkedString = (value) => {
+  if (typeof value !== "string")
+    return value;
+  if (customFormat.test(value))
+    return BigInt(value.slice(0, -1));
+  if (noiseValue.test(value))
+    return value.slice(0, -1);
+  return value;
+};
+var applyUserReviver = (reviver, thisArg, key, value, context) => {
+  if (typeof reviver !== "function")
+    return value;
+  return reviver.call(thisArg, key, value, context);
+};
 var stringifyIteratively = (rootValue, replacer, spaceParam) => {
   let space = "";
   if (typeof spaceParam === "number") {
@@ -116797,21 +117114,12 @@ var stringifyIteratively = (rootValue, replacer, spaceParam) => {
   }
   const isFunctionReplacer = typeof replacer === "function";
   const propertyList = Array.isArray(replacer) ? new Set(replacer.map(String)) : null;
+  const supportsRawJSON = "rawJSON" in JSON;
   const prepareVal = (parent, key, val) => {
     const isObject = val !== null && typeof val === "object";
     const hasToJSON = isObject && typeof val.toJSON === "function";
     if (hasToJSON) {
       val = val.toJSON(key);
-    }
-    const isNoise = typeof val === "string" && noiseValue.test(val);
-    if (isNoise)
-      return val + "n";
-    const isBigInt = typeof val === "bigint";
-    if (isBigInt) {
-      const supportsRawJSON = "rawJSON" in JSON;
-      if (supportsRawJSON)
-        return JSON.rawJSON(val.toString());
-      return val.toString() + "n";
     }
     if (isFunctionReplacer) {
       val = replacer.call(parent, key, val);
@@ -116822,6 +117130,14 @@ var stringifyIteratively = (rootValue, replacer, spaceParam) => {
       if (isPrimitiveWrapper) {
         val = val.valueOf();
       }
+    }
+    if (!supportsRawJSON && typeof val === "string" && noiseValue.test(val)) {
+      return val + "n";
+    }
+    if (typeof val === "bigint") {
+      if (supportsRawJSON)
+        return JSON.rawJSON(val.toString());
+      return val.toString() + "n";
     }
     return val;
   };
@@ -116954,41 +117270,39 @@ var stringifyIteratively = (rootValue, replacer, spaceParam) => {
   }
   return chunks.join("");
 };
+var createStringifyReplacer = (replacer, mapBigInt, markNoise) => {
+  const isFunctionReplacer = typeof replacer === "function";
+  const propertyList = Array.isArray(replacer) ? new Set(replacer.map(String)) : null;
+  return function(key, val) {
+    const isTopLevel = key === "";
+    const isPlainHolderObject = typeof this === "object" && this !== null && !Array.isArray(this);
+    const isFilteredKey = !isTopLevel && propertyList !== null && isPlainHolderObject && !propertyList.has(String(key));
+    if (isFilteredKey)
+      return;
+    if (isFunctionReplacer) {
+      val = replacer.call(this, key, val);
+    }
+    if (markNoise && typeof val === "string" && noiseValue.test(val)) {
+      return val + "n";
+    }
+    if (typeof val === "bigint") {
+      return mapBigInt(val);
+    }
+    return val;
+  };
+};
 var JSONStringify = (value, replacer, space) => {
   try {
     const supportsRawJSON = "rawJSON" in JSON;
     if (supportsRawJSON) {
-      return originalStringify(value, (key, val) => {
-        if (typeof val === "bigint")
-          return JSON.rawJSON(val.toString());
-        const hasFunctionReplacer = typeof replacer === "function";
-        if (hasFunctionReplacer)
-          return replacer(key, val);
-        const isKeyInArrayReplacer = Array.isArray(replacer) && replacer.includes(key);
-        if (isKeyInArrayReplacer)
-          return val;
-        return val;
-      }, space);
+      return originalStringify(value, createStringifyReplacer(replacer, (val) => JSON.rawJSON(val.toString()), false), space);
     }
-    if (!value)
+    if (!value && typeof value !== "bigint") {
       return originalStringify(value, replacer, space);
-    const convertedToCustomJSON = originalStringify(value, (key, val) => {
-      const isNoise = typeof val === "string" && noiseValue.test(val);
-      if (isNoise)
-        return val.toString() + "n";
-      if (typeof val === "bigint")
-        return val.toString() + "n";
-      const hasFunctionReplacer = typeof replacer === "function";
-      if (hasFunctionReplacer)
-        return replacer(key, val);
-      const isKeyInArrayReplacer = Array.isArray(replacer) && replacer.includes(key);
-      if (isKeyInArrayReplacer)
-        return val;
-      return val;
-    }, space);
+    }
+    const convertedToCustomJSON = originalStringify(value, createStringifyReplacer(replacer, (val) => val.toString() + "n", true), space);
     const processedJSON = convertedToCustomJSON.replace(bigIntsStringify, "$1$2$3");
-    const denoisedJSON = processedJSON.replace(noiseStringify, "$1$2$3");
-    return denoisedJSON;
+    return processedJSON.replace(noiseStringify, "$1$2$3");
   } catch (error) {
     if (error instanceof RangeError) {
       const convertedJSON = stringifyIteratively(value, replacer, space);
@@ -117018,31 +117332,20 @@ var isContextSourceSupported = () => {
     return false;
   }
 };
-var convertMarkedBigIntsReviver = (key, value, context, userReviver) => {
-  const isCustomFormatBigInt = typeof value === "string" && customFormat.test(value);
-  if (isCustomFormatBigInt)
-    return BigInt(value.slice(0, -1));
-  const isNoiseValue = typeof value === "string" && noiseValue.test(value);
-  if (isNoiseValue)
-    return value.slice(0, -1);
-  const hasUserReviver = typeof userReviver === "function";
-  if (!hasUserReviver)
-    return value;
-  return userReviver(key, value, context);
+var convertMarkedBigIntsReviver = function(key, value, context, userReviver) {
+  value = decodeMarkedString(value);
+  return applyUserReviver(userReviver, this, key, value, context);
 };
 var JSONParseV2 = (text, reviver) => {
-  return JSON.parse(text, (key, value, context) => {
+  return JSON.parse(text, function(key, value, context) {
     const isNumber = typeof value === "number";
-    const isOutOfBounds = value > Number.MAX_SAFE_INTEGER || value < Number.MIN_SAFE_INTEGER;
-    const isBigNumber = isNumber && isOutOfBounds;
-    const isInt = context && intRegex.test(context.source);
-    const isBigInt = isBigNumber && isInt;
+    const isBigNumber = isNumber && (value > Number.MAX_SAFE_INTEGER || value < Number.MIN_SAFE_INTEGER);
+    const hasSource = context !== undefined && typeof context.source === "string";
+    const isIntSource = hasSource && intRegex.test(context.source);
+    const isBigInt = isBigNumber && isIntSource;
     if (isBigInt)
-      return BigInt(context.source);
-    const hasCustomReviver = typeof reviver === "function";
-    if (!hasCustomReviver)
-      return value;
-    return reviver(key, value, context);
+      value = BigInt(context.source);
+    return applyUserReviver(reviver, this, key, value, context);
   });
 };
 var MAX_INT = Number.MAX_SAFE_INTEGER.toString();
@@ -117066,21 +117369,8 @@ var applyReviverIteratively = (parsed, userReviver) => {
       }
     } else {
       const { parent, key } = node;
-      let value = parent[key];
-      if (typeof value === "string") {
-        const isCustomFormatBigInt = customFormat.test(value);
-        if (isCustomFormatBigInt) {
-          value = BigInt(value.slice(0, -1));
-        } else {
-          const isNoise = noiseValue.test(value);
-          if (isNoise)
-            value = value.slice(0, -1);
-        }
-      }
-      const hasUserReviver = typeof userReviver === "function";
-      if (hasUserReviver) {
-        value = userReviver.call(parent, key, value);
-      }
+      let value = decodeMarkedString(parent[key]);
+      value = applyUserReviver(userReviver, parent, key, value);
       const isDeleted = value === undefined;
       if (isDeleted) {
         delete parent[key];
@@ -117107,13 +117397,15 @@ var serializeBigInts = (text) => {
   });
 };
 var JSONParse = (text, reviver) => {
-  if (!text)
+  if (typeof text !== "string" || !text)
     return originalParse(text, reviver);
   try {
     if (isContextSourceSupported())
       return JSONParseV2(text, reviver);
     const serializedData = serializeBigInts(text);
-    return originalParse(serializedData, (key, value, context) => convertMarkedBigIntsReviver(key, value, context, reviver));
+    return originalParse(serializedData, function(key, value, context) {
+      return convertMarkedBigIntsReviver.call(this, key, value, context, reviver);
+    });
   } catch (error) {
     if (error instanceof RangeError) {
       const serializedData = serializeBigInts(text);
@@ -127192,5 +127484,5 @@ async function index() {
 }
 await index();
 
-//# debugId=8244D7D36887CBAE64756E2164756E21
+//# debugId=EAED6770F5AA4D5E64756E2164756E21
 //# sourceMappingURL=index.bundle.js.map
