@@ -41,7 +41,7 @@
     "node": "26.14.0"
   },
   "resolutions": {
-    "glob": "14.0.7",
+    "glob": "15.0.0",
     "minimatch": "11.0.10"
   }
 }
