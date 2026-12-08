@@ -13,11 +13,8 @@
         "chars_leading_paragraph": false,
         "max_arabic_numeral_digits": false
     },
-    "ja-hiragana-fukushi": true,
-    "ja-hiragana-hojodoushi": true,
-    "ja-hiragana-keishikimeishi": true,
+    "ja-hiraku": true,
     "no-dead-link": true,
-    "no-mixed-zenkaku-and-hankaku-alphabet": true,
     "prefer-tari-tari": true,
     "preset-ja-spacing": true,
     "preset-ja-technical-writing": true,

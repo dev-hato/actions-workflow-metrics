@@ -1,8 +1,7 @@
 import { tmpdir } from "node:os";
 import { DefaultArtifactClient } from "@actions/artifact";
-import { info, setFailed, summary, warning } from "@actions/core";
-import { context } from "@actions/github";
-import { Octokit } from "@octokit/action";
+import { getInput, info, setFailed, summary, warning } from "@actions/core";
+import { context, getOctokit } from "@actions/github";
 import { getMetricsData, render, writeMetricsFile } from "./lib";
 import { serverHost, serverPort } from "../lib";
 import type { components } from "@octokit/openapi-types";
@@ -33,7 +32,7 @@ function reportError(
 
 async function index(): Promise<void> {
   try {
-    const octokit: Octokit = new Octokit();
+    const octokit = getOctokit(getInput("github_token"));
     const jobs: components["schemas"]["job"][] = await octokit.paginate(
       octokit.rest.actions.listJobsForWorkflowRun,
       {
