@@ -90,3 +90,8 @@ A weakness here can affect every user of the action.
   State such reasons so reviewers do not need to ask.
   Write them in the PR description, in code comments, or both, depending on the case.
   Use code comments when the reason helps future readers of the code.
+- Do not force push to a PR that has received a review.
+  A force push breaks the order between review comments and commits.
+  Reviewers can then no longer follow the changes.
+  - Add fixes as new commits and push them normally.
+    Do not squash, amend, or rebase existing commits.
