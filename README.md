@@ -85,7 +85,7 @@ jobs:
   - `systeminformation`: System metrics collection
   - `zod`: Schema validation
   - `@actions/core`: GitHub Actions integration
-  - `@octokit/action`: GitHub API client for per-step metrics
+  - `@actions/github`: GitHub API client for per-step metrics
 
 ## Development Setup
 

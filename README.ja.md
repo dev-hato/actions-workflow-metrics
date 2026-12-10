@@ -89,7 +89,7 @@ jobs:
   - `systeminformation`: システムメトリクス収集
   - `zod`: スキーマバリデーション
   - `@actions/core`: GitHub Actions連携
-  - `@octokit/action`: ステップ別メトリクス取得用GitHub APIクライアント
+  - `@actions/github`: ステップ別メトリクス取得用GitHub APIクライアント
 
 ## 開発セットアップ
 
