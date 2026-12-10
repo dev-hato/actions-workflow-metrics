@@ -54,10 +54,6 @@ A weakness here can affect every user of the action.
 
 ## Implementation Notes
 
-- **Immediate async start**: `Metrics` class starts async collection in constructor without `await`.
-  Uses `.catch()` for error handling.
-- **Drift-compensated timers**: Uses `Math.max(0, nextUNIXTimeMs - Date.now())` for precise intervals.
-- **AbortController timeout**: 10-second timeout for metrics fetch in post execution.
 - **Node.js compatibility**: Uses `import.meta.url` with `dirname(fileURLToPath())`.
   Avoids Bun-specific `import.meta.dir`.
 
