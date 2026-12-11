@@ -100,4 +100,3 @@ A weakness here can affect every user of the action.
   - The one exception is a rebase that GitHub itself requires.
     For example, GitHub requires `Rebase stack` before merging a stacked PR whose history has diverged.
     See [GitHub's merge requirements](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/merging-stacked-pull-requests#merge-requirements).
-    Do not run such a rebase yourself; leave it to GitHub.
