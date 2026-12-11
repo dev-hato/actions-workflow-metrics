@@ -104,3 +104,9 @@ A weakness here can affect every user of the action.
   Reviewers can then no longer follow the changes.
   - Add fixes as new commits and push them normally.
     Do not squash, amend, or rebase existing commits.
+  - To bring in changes from the base branch, merge the base branch into the PR branch.
+    Do not rebase the PR branch onto it.
+  - The one exception is a rebase that GitHub itself requires.
+    For example, GitHub requires `Rebase stack` before merging a stacked PR whose history has diverged.
+    See [GitHub's merge requirements](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/merging-stacked-pull-requests#merge-requirements).
+    Do not run such a rebase yourself; leave it to GitHub.
