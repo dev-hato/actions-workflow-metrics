@@ -83,8 +83,14 @@ A weakness here can affect every user of the action.
   - Build new arrays and objects with methods such as `map`, `filter`, and `reduce`, or with spread syntax.
   - Use `let` only when reassignment truly cannot be avoided, and write the reason in a comment.
 
-## Pull Requests
+## Issues and Pull Requests
 
+- Before creating an issue or PR, check that a similar one does not already exist.
+  - Search both issues and PRs, including closed ones.
+  - Search issues with `gh issue list --state all --search "<keywords>"`.
+  - Search PRs with `gh pr list --state all --search "<keywords>"`.
+  - If you find a similar one, do not create a new one.
+    Report it and ask how to proceed.
 - Keep the PR title and description in sync with the actual changes.
   When the implementation changes during review, update the description too.
   This includes changes to the output format and new artifact fields.
