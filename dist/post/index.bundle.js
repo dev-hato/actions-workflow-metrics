@@ -24181,6 +24181,7 @@ var require_commonjs6 = __commonJS(function(exports) {
   var unescape_js_1 = require_unescape();
   var DEFAULT_BRACE_EXPAND_MAX = 1e5;
   var DEFAULT_GLOB_STAR_RECURSION_MAX = 200;
+  var limit = (v) => Number.isFinite(v) ? v : undefined;
   var AWE_KEY = "allowWindow" + "sEscape";
   var minimatch = (p, pattern, options) => {
     (0, assert_valid_pattern_js_1.assertValidPattern)(pattern);
@@ -24224,7 +24225,7 @@ var require_commonjs6 = __commonJS(function(exports) {
     preserveMultipleSlashes: 0,
     windowsNoMagicRoot: 0
   }).map((k, i) => [k, 24 * 3 ** i]));
-  var jsonKey = (o) => JSON.stringify(copyOptions(o));
+  var jsonKey = (o) => JSON.stringify(copyOptions(o), (_2, v) => typeof v === "string" ? "s" + v : typeof v === "number" && !Number.isFinite(v) ? "n" + v : v);
   var optionsKey = (o) => {
     let n = 0;
     let wpe = false;
@@ -24259,12 +24260,12 @@ var require_commonjs6 = __commonJS(function(exports) {
           n += v >= 2 ? 1 : v >= 1 ? 0 : 2;
           break;
         case "braceExpandMax":
-          if (v !== undefined && v !== DEFAULT_BRACE_EXPAND_MAX) {
+          if ((limit(v) ?? DEFAULT_BRACE_EXPAND_MAX) !== DEFAULT_BRACE_EXPAND_MAX) {
             return jsonKey(o);
           }
           break;
         case "maxGlobstarRecursion":
-          if (v !== undefined && v !== DEFAULT_GLOB_STAR_RECURSION_MAX) {
+          if ((limit(v) ?? DEFAULT_GLOB_STAR_RECURSION_MAX) !== DEFAULT_GLOB_STAR_RECURSION_MAX) {
             return jsonKey(o);
           }
           break;
@@ -24361,7 +24362,7 @@ var require_commonjs6 = __commonJS(function(exports) {
     if (options.windowsPathsNoEscape || options[AWE_KEY] === false) {
       p = p.replace(/\[([{}])\]/g, "[\\$1]");
     }
-    return (0, brace_expansion_1.expand)(p, { max: options.braceExpandMax });
+    return (0, brace_expansion_1.expand)(p, { max: limit(options.braceExpandMax) });
   };
   exports.braceExpand = braceExpand;
   exports.minimatch.braceExpand = exports.braceExpand;
@@ -24565,7 +24566,7 @@ var require_commonjs6 = __commonJS(function(exports) {
       (0, assert_valid_pattern_js_1.assertValidPattern)(pattern);
       options = options || {};
       this.options = options;
-      this.maxGlobstarRecursion = options.maxGlobstarRecursion ?? DEFAULT_GLOB_STAR_RECURSION_MAX;
+      this.maxGlobstarRecursion = limit(options.maxGlobstarRecursion) ?? DEFAULT_GLOB_STAR_RECURSION_MAX;
       this.pattern = pattern;
       this.platform = options.platform || defaultPlatform;
       this.isWindows = this.platform === "win32";
@@ -25022,7 +25023,7 @@ var require_commonjs6 = __commonJS(function(exports) {
       return parts.length === 0 ? [""] : parts;
     }
     firstPhasePreProcess(globParts) {
-      const { braceExpandMax = DEFAULT_BRACE_EXPAND_MAX } = this.options;
+      const braceExpandMax = limit(this.options.braceExpandMax) ?? DEFAULT_BRACE_EXPAND_MAX;
       let splitCells = 0;
       const maxSplitCells = 1e6;
       let didSomething = false;
@@ -102778,5 +102779,5 @@ async function index() {
 }
 await index();
 
-//# debugId=BA238E726954E0BA64756E2164756E21
+//# debugId=D42C12FAA26B8DB764756E2164756E21
 //# sourceMappingURL=index.bundle.js.map
