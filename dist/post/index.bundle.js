@@ -24474,8 +24474,9 @@ var require_commonjs6 = __commonJS(function(exports) {
           return false;
       } else if (c === "[") {
         const close = classEnd(pattern, i);
-        if (close !== -1)
-          i = close;
+        if (close === -1)
+          return false;
+        i = close;
       } else if ("+@!?*".includes(c) && pattern.charAt(i + 1) === "(") {
         depth++;
         i++;
@@ -102779,5 +102780,5 @@ async function index() {
 }
 await index();
 
-//# debugId=D42C12FAA26B8DB764756E2164756E21
+//# debugId=017B890BEDC1BD8F64756E2164756E21
 //# sourceMappingURL=index.bundle.js.map
