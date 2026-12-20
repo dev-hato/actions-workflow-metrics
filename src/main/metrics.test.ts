@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach, mock } from "bun:test";
 import { Metrics, maxIntervalSeconds, parseIntervalMs } from "./metrics";
-import type { Systeminformation } from "systeminformation";
+import type { CurrentLoadData, MemData } from "systeminformation/common/types";
 import type { z } from "zod";
 import type {
   cpuLoadPercentageSchema,
@@ -10,17 +10,17 @@ import type {
 
 // Mock systeminformation
 mock.module("systeminformation", () => ({
-  currentLoad: mock(async (): Promise<Systeminformation.CurrentLoadData> =>
+  cpuCurrentLoad: mock(async (): Promise<CurrentLoadData> =>
     Promise.resolve({
       currentLoadUser: 25.5,
       currentLoadSystem: 10.3,
-    } as Systeminformation.CurrentLoadData),
+    } as CurrentLoadData),
   ),
-  mem: mock(async (): Promise<Systeminformation.MemData> =>
+  mem: mock(async (): Promise<MemData> =>
     Promise.resolve({
       active: 4096 * 1024 * 1024, // 4096 MB in bytes
       available: 8192 * 1024 * 1024, // 8192 MB in bytes
-    } as Systeminformation.MemData),
+    } as MemData),
   ),
 }));
 
