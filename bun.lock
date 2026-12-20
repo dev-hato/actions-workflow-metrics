@@ -18,7 +18,7 @@
         "@types/node": "26.6.12",
         "node-fetch": "2.6.12",
         "prettier": "3.10.2",
-        "rulesync": "46.0.0",
+        "rulesync": "47.0.0",
         "textlint": "16.1.4",
         "textlint-filter-rule-comments": "1.3.0",
         "textlint-rule-abbr-within-parentheses": "1.0.2",
@@ -94,15 +94,15 @@
 
     "@hono/node-server": ["@hono/node-server@2.1.11", "https://npm.flatt.tech/@hono/node-server/-/node-server-2.1.11.tgz", { "peerDependencies": { "hono": "^4 || ^5.0.0-0" } }, "sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog=="],
 
-    "@inquirer/ansi": ["@inquirer/ansi@2.1.2", "https://npm.flatt.tech/@inquirer/ansi/-/ansi-2.1.2.tgz", {}, "sha512-gs91nc/KlpNAEWKdSrxZ+Sqwv/IxWMXvGkORdr0gmAz1eDre1o9Y7RCusRMS78TvUyNGiy+nPjQpIsMk2FDZfg=="],
+    "@inquirer/ansi": ["@inquirer/ansi@3.0.0", "https://npm.flatt.tech/@inquirer/ansi/-/ansi-3.0.0.tgz", {}, "sha512-8pNussqb3nGqsQsCVy88QFufzJ6rd+S0oVbyGgAEnADlUgUGK2pmZa+jTKGLKLeaklgybN9e28ADhccrT/TAgQ=="],
 
-    "@inquirer/checkbox": ["@inquirer/checkbox@5.3.1", "https://npm.flatt.tech/@inquirer/checkbox/-/checkbox-5.3.1.tgz", { "dependencies": { "@inquirer/ansi": "^2.1.1", "@inquirer/core": "^12.1.1", "@inquirer/figures": "^2.1.1", "@inquirer/type": "4.3.1" }, "peerDependencies": { "@types/node": ">=18" }, "optionalPeers": ["@types/node"] }, "sha512-AWb8O1kl/olRQt0fReEIlu8iCn8qaQ0OEIffeFsMrfhIlVSz/ud1EeeBhWnm057xhRqD+kYVD7Fk2X9Bk/oW6w=="],
+    "@inquirer/checkbox": ["@inquirer/checkbox@6.0.0", "https://npm.flatt.tech/@inquirer/checkbox/-/checkbox-6.0.0.tgz", { "dependencies": { "@inquirer/ansi": "^3.0.0", "@inquirer/core": "^13.0.0", "@inquirer/figures": "^3.0.0", "@inquirer/type": "5.0.0" }, "peerDependencies": { "@types/node": ">=18" }, "optionalPeers": ["@types/node"] }, "sha512-D9AkyqcipQsUvdGv5Lt1gGR70fIsF4N97atL93rxZPlfUHTStWgVv/DBmteUprNBYsSRH6j0LYcF5hy9WhFdww=="],
 
-    "@inquirer/core": ["@inquirer/core@12.1.2", "https://npm.flatt.tech/@inquirer/core/-/core-12.1.2.tgz", { "dependencies": { "@inquirer/ansi": "^2.1.2", "@inquirer/figures": "^2.1.1", "@inquirer/type": "4.3.2", "cli-width": "^4.1.0", "fast-string-width": "^3.0.2", "fast-wrap-ansi": "^0.2.0", "mute-stream": "^3.0.0", "signal-exit": "^4.1.0" }, "peerDependencies": { "@types/node": ">=18" }, "optionalPeers": ["@types/node"] }, "sha512-nKOyNA7cimSDAxFP0P4kl4cOpt1FsGghAlh/PQBoHoz4tKmg9PWhlGD2OEJMuZevR3g8X4SVNrIo7Z6iRzCC4Q=="],
+    "@inquirer/core": ["@inquirer/core@13.0.0", "https://npm.flatt.tech/@inquirer/core/-/core-13.0.0.tgz", { "dependencies": { "@inquirer/ansi": "^3.0.0", "@inquirer/figures": "^3.0.0", "@inquirer/type": "5.0.0", "cli-width": "^4.1.0", "fast-string-width": "^3.0.2", "fast-wrap-ansi": "^0.2.0", "mute-stream": "^4.0.0", "signal-exit": "^4.1.0" }, "peerDependencies": { "@types/node": ">=18" }, "optionalPeers": ["@types/node"] }, "sha512-4c9wWVTqyCLzwf7reqClSmlnRlAxSny90b+FujztqtpICw+hrU9hDLvuflE20y/vQYuMV6e3N8xIPuQKfKw+dQ=="],
 
-    "@inquirer/figures": ["@inquirer/figures@2.1.1", "https://npm.flatt.tech/@inquirer/figures/-/figures-2.1.1.tgz", {}, "sha512-63AOoKi9Wlsd1G+X5dKRg15GzN/WIEf0VghxHkcVn9JswideMlwq40qJMAO3II6JyhpDZPmi3CmVKjwOSYBAmA=="],
+    "@inquirer/figures": ["@inquirer/figures@3.0.0", "https://npm.flatt.tech/@inquirer/figures/-/figures-3.0.0.tgz", {}, "sha512-ky0IXEptzTbT/z8OhIbk2L/jl3VMHMsdROXZPgMgsrdZQrMaTumKVA9hydmSt9nJnhBTdDKY3yF5u1/0sBJQ4A=="],
 
-    "@inquirer/type": ["@inquirer/type@4.3.1", "https://npm.flatt.tech/@inquirer/type/-/type-4.3.1.tgz", { "peerDependencies": { "@types/node": ">=18" }, "optionalPeers": ["@types/node"] }, "sha512-WzfM7UPG5F8fhKPey5pTkAZQrGcGjOHbm6YLotuDdiuAkXEHiHSZh59yNeZs4RyrMHcZEZrl+GOcuLzzfLKJqg=="],
+    "@inquirer/type": ["@inquirer/type@5.0.0", "https://npm.flatt.tech/@inquirer/type/-/type-5.0.0.tgz", { "peerDependencies": { "@types/node": ">=18" }, "optionalPeers": ["@types/node"] }, "sha512-hfKzrHRF+4MP/xhKEIDKw37ZiltPj8HvELkd27ejuu9u0ux7aVuilOt/kh51KgvOyrTDdP/FhpWJWcSO+xUyQw=="],
 
     "@isaacs/nonrecursive-glob-match": ["@isaacs/nonrecursive-glob-match@1.1.0", "https://npm.flatt.tech/@isaacs/nonrecursive-glob-match/-/nonrecursive-glob-match-1.1.0.tgz", {}, "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="],
 
@@ -822,7 +822,7 @@
 
     "ms": ["ms@2.1.3", "https://npm.flatt.tech/ms/-/ms-2.1.3.tgz", {}, "sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA=="],
 
-    "mute-stream": ["mute-stream@3.0.0", "https://npm.flatt.tech/mute-stream/-/mute-stream-3.0.0.tgz", {}, "sha512-dkEJPVvun4FryqBmZ5KhDo0K9iDXAwn08tMLDinNdRBNPcYEDiWYysLcc6k3mjTMlbP9KyylvRpd4wFtwrT9rw=="],
+    "mute-stream": ["mute-stream@4.0.0", "https://npm.flatt.tech/mute-stream/-/mute-stream-4.0.0.tgz", {}, "sha512-gSrprq0fJ3EiOErzjdIZrjysVVmJ4uu1QWfCDss5LypA5OXvrMje5Ym5z6V6RLyJ2eF87lasX7t6a0AnFvZblg=="],
 
     "negotiator": ["negotiator@1.1.0", "https://npm.flatt.tech/negotiator/-/negotiator-1.1.0.tgz", { "dependencies": { "content-type": "^2.1.0" } }, "sha512-NMPBRMJgiQHjbd8phG3Vebdx4kZ1H121rbl5IkMqeOsahptB9BKo/d7oJ3zTXqTgagn2bWlNSXkh0QUGM31RYg=="],
 
@@ -948,7 +948,7 @@
 
     "router": ["router@2.3.0", "https://npm.flatt.tech/router/-/router-2.3.0.tgz", { "dependencies": { "debug": "^4.4.0", "depd": "^2.0.0", "is-promise": "^4.0.0", "parseurl": "^1.3.3", "path-to-regexp": "^8.0.0" } }, "sha512-bpowRfGjEPe8t9R6fJIzhwmyCGAXwKvxBUsgJm+bJukwdcWmUXbMo7p22w7aYmQBPQTUMNqMV39YX0kMou3z8w=="],
 
-    "rulesync": ["rulesync@46.0.0", "https://npm.flatt.tech/rulesync/-/rulesync-46.0.0.tgz", { "dependencies": { "@inquirer/checkbox": "5.3.1", "@modelcontextprotocol/sdk": "1.32.2", "@octokit/request-error": "7.1.2", "@octokit/rest": "22.0.1", "@toon-format/toon": "4.4.0", "chokidar": "6.0.0", "commander": "15.1.0", "es-toolkit": "1.53.2", "globby": "16.2.4", "js-yaml": "5.5.0", "js-yaml-v4": "npm:js-yaml@4.3.2", "jsonc-parser": "3.3.1", "minisearch": "7.2.0", "smol-toml": "1.9.1", "zod": "4.6.7" }, "bin": { "rulesync": "dist/cli/index.js" } }, "sha512-lHcbg2ERQzAiLMou/fDLCuOyK0iY7sHT2/FK+Zzt5EfvDRnGjV/nmVExLTWKnkxNmWH1ukMEANdFgwKN0N8sXg=="],
+    "rulesync": ["rulesync@47.0.0", "https://npm.flatt.tech/rulesync/-/rulesync-47.0.0.tgz", { "dependencies": { "@inquirer/checkbox": "6.0.0", "@modelcontextprotocol/sdk": "1.32.2", "@octokit/request-error": "7.1.2", "@octokit/rest": "22.0.1", "@toon-format/toon": "4.4.0", "chokidar": "6.0.0", "commander": "15.1.0", "es-toolkit": "1.53.2", "globby": "17.0.0", "js-yaml": "5.6.0", "js-yaml-v4": "npm:js-yaml@4.3.2", "jsonc-parser": "3.3.1", "minisearch": "7.2.0", "smol-toml": "1.9.1", "zod": "4.6.7" }, "bin": { "rulesync": "dist/cli/index.js" } }, "sha512-KcN4JjdhjqHZOevLSoaLiv5evj/f1qds5BH9CPjSvujV/WvmMT/1Y8WolFuPGpeSbDpgX7A9Ylhh+KQDi54cBw=="],
 
     "run-parallel": ["run-parallel@1.2.0", "https://npm.flatt.tech/run-parallel/-/run-parallel-1.2.0.tgz", { "dependencies": { "queue-microtask": "^1.2.2" } }, "sha512-5l4VyZR86LZ/lDxZTR6jqL8AFE2S0IFLMP26AbjsLVADxHdhB/c0GUsH+y39UfCi3dzz8OlQuPmnaJOMoDHQBA=="],
 
@@ -1240,8 +1240,6 @@
 
     "@actions/github/@actions/http-client": ["@actions/http-client@3.0.2", "https://npm.flatt.tech/@actions/http-client/-/http-client-3.0.2.tgz", { "dependencies": { "tunnel": "^0.0.6", "undici": "^6.23.0" } }, "sha512-JP38FYYpyqvUsz+Igqlc/JG6YO9PaKuvqjM3iGvaLqFnJ7TFmcLyy2IDrY0bI0qCQug8E9K+elv5ZNfw62ZJzA=="],
 
-    "@inquirer/core/@inquirer/type": ["@inquirer/type@4.3.2", "https://npm.flatt.tech/@inquirer/type/-/type-4.3.2.tgz", { "peerDependencies": { "@types/node": ">=18" }, "optionalPeers": ["@types/node"] }, "sha512-8qv52TJcz1pUvUcZ4VFJ2xSQQEI3DVbCUJFfVORQ6qAqgb8XaUuNZaZ6ET3D8p9ZBv2dWvNAKPamXNYk+o2vig=="],
-
     "@kvs/node-localstorage/mkdirp": ["mkdirp@1.0.4", "https://npm.flatt.tech/mkdirp/-/mkdirp-1.0.4.tgz", { "bin": { "mkdirp": "bin/cmd.js" } }, "sha512-vVqVZQyf3WLx2Shd0qJ9xuvqgAyKPLAiqITEtqW0oIUjzo3PePDd6fW9iFz30ef7Ysp/oiWqbhszeGWW2T6Gzw=="],
 
     "@octokit/plugin-paginate-rest/@octokit/types": ["@octokit/types@16.0.0", "https://npm.flatt.tech/@octokit/types/-/types-16.0.0.tgz", { "dependencies": { "@octokit/openapi-types": "^27.0.0" } }, "sha512-sKq+9r1Mm4efXW1FCk7hFSeJo4QKreL/tTbR0rz/qx/r1Oa2VV83LTA/H/MuCOX7uCIJmQVRKBcbmWoySjAnSg=="],
@@ -1308,9 +1306,9 @@
 
     "rc-config-loader/js-yaml": ["js-yaml@5.5.0", "https://npm.flatt.tech/js-yaml/-/js-yaml-5.5.0.tgz", { "dependencies": { "argparse": "^3.0.3" }, "bin": { "js-yaml": "bin/js-yaml.mjs" } }, "sha512-paNr4LFIFPjeeSmwNYdrb8FafLLG/Cr2Af3GjbsHJ5CxIjH4r0c2emlmRdAtpPAieP1gRVzk6buBbVP5gBMGAg=="],
 
-    "rulesync/globby": ["globby@16.2.4", "https://npm.flatt.tech/globby/-/globby-16.2.4.tgz", { "dependencies": { "@sindresorhus/merge-streams": "^4.0.0", "fast-glob": "^3.3.3", "ignore": "^7.0.5", "is-path-inside": "^4.0.0", "micromatch": "^4.0.8", "slash": "^5.1.0", "unicorn-magic": "^0.4.0" } }, "sha512-c8B/VNLmxRcmqqenRA9t+9IyOjf9+V6lTxPaUJLqOCONdQkWZ0ETYgX0qbtJqPsgCNusT9MZ5Jeidw8Eb9tn2g=="],
+    "rulesync/globby": ["globby@17.0.0", "https://npm.flatt.tech/globby/-/globby-17.0.0.tgz", { "dependencies": { "@sindresorhus/merge-streams": "^4.0.0", "fast-glob": "^3.3.3", "ignore": "7.0.17", "is-path-inside": "^4.0.0", "micromatch": "^4.0.8", "unicorn-magic": "^0.4.1" } }, "sha512-g9tl6XCKBsYsGAuKvg8BismI/a8cx+hG0vnrLnX6yHv8AiHRJG6RguvnpMTY3H/JW1ahfBy7v++GvnoDIZKI/w=="],
 
-    "rulesync/js-yaml": ["js-yaml@5.5.0", "https://npm.flatt.tech/js-yaml/-/js-yaml-5.5.0.tgz", { "dependencies": { "argparse": "^3.0.3" }, "bin": { "js-yaml": "bin/js-yaml.mjs" } }, "sha512-paNr4LFIFPjeeSmwNYdrb8FafLLG/Cr2Af3GjbsHJ5CxIjH4r0c2emlmRdAtpPAieP1gRVzk6buBbVP5gBMGAg=="],
+    "rulesync/js-yaml": ["js-yaml@5.6.0", "https://npm.flatt.tech/js-yaml/-/js-yaml-5.6.0.tgz", { "dependencies": { "argparse": "^3.0.3" }, "bin": { "js-yaml": "bin/js-yaml.mjs" } }, "sha512-fF1WnlbTX3gxmLf3gjj8qXnXFVMA1E7UcYQeUhI+FwyvAVE5kxaGqJWBIqBVyyxItIGfo3wU3xRzBJxR6iSG1g=="],
 
     "safe-array-concat/isarray": ["isarray@2.0.5", "https://npm.flatt.tech/isarray/-/isarray-2.0.5.tgz", {}, "sha512-xHjhDr3cNBK0BzdUJSPXZntQUx/mwMS5Rw4A7lPJ90XGAO6ISP/ePDNuo0vhqOZU+UD5JoodwCAAoZQd3FeAKw=="],
 
@@ -1413,8 +1411,6 @@
     "rc-config-loader/js-yaml/argparse": ["argparse@3.0.4", "https://npm.flatt.tech/argparse/-/argparse-3.0.4.tgz", {}, "sha512-fwWK3Zq22l4XJJjx5mcBHGikIk+hJqO+32dPm0Jur7+rtG5x1scOjSfdT9ZKeWHPpsya/l0HHK4tDImBkTrtvA=="],
 
     "rulesync/globby/ignore": ["ignore@7.0.17", "https://npm.flatt.tech/ignore/-/ignore-7.0.17.tgz", {}, "sha512-0c3zcBRlWmcKhcIQWckzkYncJRv5HHB8O32wO/FcWL8DDXWDJgiEF6SX9ThbTv5h/eZ+xJK+VvDjjQ+cQJhp3Q=="],
-
-    "rulesync/globby/slash": ["slash@5.1.0", "https://npm.flatt.tech/slash/-/slash-5.1.0.tgz", {}, "sha512-ZA6oR3T/pEyuqwMgAKT0/hAv8oAXckzbkmR0UkUosQ+Mc4RxGoJkRmwHgHufaenlyAgE1Mxgpdcrf75y6XcnDg=="],
 
     "rulesync/js-yaml/argparse": ["argparse@3.0.4", "https://npm.flatt.tech/argparse/-/argparse-3.0.4.tgz", {}, "sha512-fwWK3Zq22l4XJJjx5mcBHGikIk+hJqO+32dPm0Jur7+rtG5x1scOjSfdT9ZKeWHPpsya/l0HHK4tDImBkTrtvA=="],
 
