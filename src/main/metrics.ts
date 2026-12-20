@@ -1,5 +1,5 @@
 import { setFailed } from "@actions/core";
-import { currentLoad, mem } from "systeminformation";
+import { cpuCurrentLoad, mem } from "systeminformation";
 import type { z } from "zod";
 import type { metricsDataSchema } from "../type";
 
@@ -48,7 +48,7 @@ export class Metrics {
         currentLoadUser,
         currentLoadSystem,
       }: { currentLoadUser: number; currentLoadSystem: number } =
-        await currentLoad();
+        await cpuCurrentLoad();
       this.data.cpuLoadPercentages.push({
         unixTimeMs,
         user: currentLoadUser,

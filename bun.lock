@@ -7,7 +7,7 @@
         "@actions/artifact": "^6.0.0",
         "@actions/core": "^3.0.0",
         "@actions/github": "^9.0.0",
-        "systeminformation": "^5.30.2",
+        "systeminformation": "^6.0.0",
         "zod": "4.6.7",
       },
       "devDependencies": {
@@ -1022,7 +1022,7 @@
 
     "structured-source": ["structured-source@3.0.2", "https://npm.flatt.tech/structured-source/-/structured-source-3.0.2.tgz", { "dependencies": { "boundary": "^1.0.1" } }, "sha512-Ap7JHfKgmH40SUjumqyKTHYHNZ8GvGQskP34ks0ElHCDEig+bYGpmXVksxPSrgcY9rkJqhVMzfeg5GIpZelfpQ=="],
 
-    "systeminformation": ["systeminformation@5.33.34", "https://npm.flatt.tech/systeminformation/-/systeminformation-5.33.34.tgz", { "os": "!aix", "bin": { "systeminformation": "lib/cli.js" } }, "sha512-BZiyKcaViToXdvv29HerUu0KMaT1oCv4Z4pX93W6ev3SRDvLEVYnVWVH7FIEb720lypG6fes7jElG1Wyfyk8QA=="],
+    "systeminformation": ["systeminformation@6.1.1", "https://npm.flatt.tech/systeminformation/-/systeminformation-6.1.1.tgz", { "os": "!aix", "bin": { "systeminformation": "dist/cli.js" } }, "sha512-SDMf7jEuaMjExOjdsD3ObJ8/m/z3B9u52yFf4Ne6OIL8t9yB96gtZkL/kUADErNS8/APpyZPbVl9lOmytx9v8A=="],
 
     "tar-stream": ["tar-stream@3.3.0", "https://npm.flatt.tech/tar-stream/-/tar-stream-3.3.0.tgz", { "dependencies": { "b4a": "^1.9.0", "bare-fs": "^4.8.2", "fast-fifo": "^1.3.2", "streamx": "^2.28.1" } }, "sha512-rQZZfW2Q4YDCFJyP8KFDG+gfMzcOHaMYq0gb9jzH2gsK0P5qXVpu+UoKE1qaZcs3/R6QVkJr2228nlZoM1V5PA=="],
 
