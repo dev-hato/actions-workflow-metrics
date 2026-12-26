@@ -4,162 +4,64 @@ English | [日本語](README.ja.md)
 
 A GitHub Actions for collecting system metrics during workflows and outputting Mermaid charts.
 
-## Features
+## Measure a job
 
-- **System Metrics Collection**: Collects CPU load and memory usage in real-time during workflow execution
-- **Per-Step Metrics**: Breaks down metrics for each workflow step using the GitHub API
-- **Per-Step Durations**: Shows completed workflow steps as a Gantt chart, using the GitHub API
-- **Mermaid Chart Generation**: Visualizes collected metrics as Mermaid stacked bar charts
-- **Job Summary Output**: Automatically displays charts in GitHub Actions job summary
-
-## Output Example
-
-The following charts and data are output.
-
-### Step Durations
-
-Mermaid Gantt chart of when each completed step started and how long it took.
-
-### CPU Loads
-
-Stacked bar chart of system/user CPU load.
-
-![CPU Loads](images/metrics_example_cpu.png)
-
-### Memory Usages
-
-Stacked bar chart of active/available memory.
-
-![Memory Usages](images/metrics_example_memory.png)
-
-### Artifacts
-
-JSON data of CPU Loads, Memory Usages and Step Durations.
-
-![Artifacts](images/artifact_example.png)
-
-## Usage
-
-This action is designed to be executed at the **beginning** of a workflow.
+Put the action first in each job you want to measure. The example counts tracked files.
+Replace the last step with your build or tests. The action samples the runner, so other processes on that runner contribute to the measurements.
 
 ```yaml
-name: Example Workflow
-
 on: [push]
 
 jobs:
-  example:
+  measure:
     runs-on: ubuntu-latest
     permissions:
-      # Required for private repositories
       actions: read
+      contents: read
     steps:
-      # Run actions-workflow-metrics at the beginning of the workflow
-      - name: Start Workflow Telemetry
-        uses: dev-hato/actions-workflow-metrics@v1
+      - uses: dev-hato/actions-workflow-metrics@0e05ebe1f031840e40f354e7305ba28b6af63e1a # v0.1.0
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-
-      # Subsequent regular steps
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Run tests
-        run: npm test
-
-      # ... other steps
+          interval_seconds: "2"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: git ls-files | wc -l
 ```
 
-### Execution Flow
+The action uses `github_token` (default `github.token`) to read job and step times.
+Give it `actions: read` for private repositories. Checkout also needs `contents: read`.
+Set `interval_seconds` to a positive integer. The default is 5 seconds.
+A shorter interval helps capture brief steps.
 
-1. **main** (workflow start): Starts metrics collection server in the background
-2. **Workflow steps**: Execute normally while metrics are collected in the background
-3. **post** (workflow end): Renders collected metrics as Mermaid charts and outputs to job summary
+## Read the results
 
-## Tech Stack
+The job summary contains Mermaid charts. The post step also uploads `workflow_metrics.json` in a `workflow_metrics_<timestamp>` artifact.
+Use the [JSON schema in the source](src/post/lib.ts) to interpret the raw samples and step data.
 
-- **Node.js**: 24.x
-- **TypeScript**: 5
-- **Package Manager**: Bun
-- **Key Libraries**:
-  - `systeminformation`: System metrics collection
-  - `zod`: Schema validation
-  - `@actions/core`: GitHub Actions integration
-  - `@actions/github`: GitHub API client for per-step metrics
+- **Step Durations** shows completed steps on a Gantt chart. A step can have a duration but no samples if it finishes between measurements.
+- **CPU Loads** shows system and user CPU percentages. [View the CPU chart](images/metrics_example_cpu.png).
+- **Memory Usages** shows active and available memory. [View the memory chart](images/metrics_example_memory.png).
 
-## Development Setup
+If only the overall charts appear, check the token permissions and runner name.
+The action matches a running job by runner name. It groups samples by GitHub step times.
+Only steps with both CPU and memory samples get their own charts.
+[View the artifact example](images/artifact_example.png).
 
-### 1. Install Dependencies
+## Development
 
-```bash
-bun install
-```
+Use the versions in [.node-version](.node-version) and [.bun-version](.bun-version).
+The action runs on the Node.js runtime declared in [action.yml](action.yml).
 
-### 2. Setup pre-commit (Recommended)
-
-For security, install [pre-commit](https://pre-commit.com/). It automatically checks for credentials on commit.
-
-```bash
-# macOS
-brew install pre-commit
-
-# or using pip
-pip install pre-commit
-
-# Install pre-commit hooks
-pre-commit install
-```
-
-This automatically runs gitleaks on commit.
-It checks for sensitive information like API keys or tokens.
-
-## Development Commands
-
-```bash
-# Type check + bundle (outputs to dist/ directory)
-bun run build
-
-# Run unit tests (Bun test runner)
+```sh
+bun install --frozen-lockfile
 bun test
-
-# Code formatting (Prettier)
-bun run fix
+bun run build
 ```
 
-## Project Structure
+`bun run build` runs `bun run fix` (rulesync and Prettier), checks types and bundles the code. Commit the resulting changes in `dist/` with the source.
+To check for secrets on commit, install [pre-commit](https://pre-commit.com/) and run `pre-commit install`.
 
-```text
-src/
-├── lib.ts                 # Common schema and server settings
-├── main/
-│   ├── index.ts           # main entry point (server startup)
-│   ├── server.ts          # Metrics collection HTTP server
-│   ├── metrics.ts         # Metrics class (metrics management)
-│   └── metrics.test.ts    # Metrics class tests
-└── post/
-    ├── index.ts           # post entry point (job summary output)
-    ├── lib.ts             # Metrics fetch and rendering
-    ├── lib.test.ts        # Rendering logic tests
-    ├── renderer.ts        # Mermaid chart generation
-    └── renderer.test.ts   # Mermaid chart generation tests
-```
-
-## Architecture
-
-### main Execution
-
-1. `src/main/index.ts` is executed
-2. Node.js spawns `src/main/server.ts` as a detached process
-3. Server starts serving metrics JSON at `127.0.0.1:7777`
-4. `Metrics` class collects CPU/memory information every 5 seconds using `systeminformation` library
-
-### post Execution
-
-1. `src/post/index.ts` is executed
-2. Fetches metrics JSON from `127.0.0.1:7777` (timeout: 10 seconds)
-3. `Renderer` class generates Mermaid charts
-4. Outputs to job summary using `@actions/core` `summary` API
-
-## License
+[Startup](src/main/index.ts) launches a detached server on `127.0.0.1:7777`.
+Keep that port free and run the action once per job.
+[Post-processing](src/post/index.ts) reads samples, uploads the artifact and writes the summary.
+It requests shutdown even if reporting fails.
 
 [MIT License](LICENSE)
