@@ -67,12 +67,11 @@ function isCurrentRunnerJob(job: components["schemas"]["job"]): boolean {
   );
 }
 
-// Parse each timestamp once per step, regardless of the number of samples.
 function stepWindow({ name, started_at, completed_at }: GitHubJobStep) {
   return {
     name,
-    startMs: started_at == null ? undefined : Date.parse(started_at),
-    endMs: completed_at == null ? undefined : Date.parse(completed_at),
+    startMs: started_at == null ? -Infinity : Date.parse(started_at),
+    endMs: completed_at == null ? Infinity : Date.parse(completed_at),
   };
 }
 
@@ -85,8 +84,7 @@ function filterMetricsByStep(
   const inWindow = ({
     unixTimeMs,
   }: z.output<typeof unixTimeMsSchema>): boolean =>
-    (startMs === undefined || startMs <= unixTimeMs) &&
-    (endMs === undefined || unixTimeMs <= endMs);
+    startMs <= unixTimeMs && unixTimeMs <= endMs;
   return {
     stepName: name,
     data: {
@@ -98,36 +96,22 @@ function filterMetricsByStep(
 
 function toStepDurations({
   name,
-  startMs: startedAtUnixTimeMs,
-  endMs: completedAtUnixTimeMs,
+  startMs,
+  endMs,
 }: StepWindow): z.output<typeof stepDurationSchema>[] {
-  // A running step can have samples even though it has no duration yet.
-  if (
-    startedAtUnixTimeMs === undefined ||
-    completedAtUnixTimeMs === undefined
-  ) {
+  // Open-ended steps can have samples, but durations require two valid times.
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
     return [];
   }
 
-  // Malformed timestamps parse to NaN, which would break the Gantt chart and the artifact
-  if (
-    !Number.isFinite(startedAtUnixTimeMs) ||
-    !Number.isFinite(completedAtUnixTimeMs)
-  ) {
-    return [];
-  }
-
-  // Clock skew can put the completion before the start, so the step ends no earlier than it starts
-  const clampedCompletedAtUnixTimeMs: number = Math.max(
-    startedAtUnixTimeMs,
-    completedAtUnixTimeMs,
-  );
+  // Clock skew can put the completion before the start.
+  const completedAtUnixTimeMs = Math.max(startMs, endMs);
   return [
     {
       stepName: name,
-      startedAtUnixTimeMs,
-      completedAtUnixTimeMs: clampedCompletedAtUnixTimeMs,
-      durationMs: clampedCompletedAtUnixTimeMs - startedAtUnixTimeMs,
+      startedAtUnixTimeMs: startMs,
+      completedAtUnixTimeMs,
+      durationMs: completedAtUnixTimeMs - startMs,
     },
   ];
 }
@@ -163,9 +147,7 @@ export async function getMetricsData(
     return {
       ...metricsData,
       steps: workflowSteps
-        .map((s: StepWindow): z.output<typeof stepSchema> =>
-          filterMetricsByStep(s, metricsData),
-        )
+        .map((step) => filterMetricsByStep(step, metricsData))
         .filter(hasMetricsData),
       stepDurations: workflowSteps.flatMap(toStepDurations),
     };

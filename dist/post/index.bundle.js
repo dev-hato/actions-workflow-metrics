@@ -102175,14 +102175,14 @@ function isCurrentRunnerJob(job) {
 function stepWindow({ name, started_at, completed_at }) {
   return {
     name,
-    startMs: started_at == null ? undefined : Date.parse(started_at),
-    endMs: completed_at == null ? undefined : Date.parse(completed_at)
+    startMs: started_at == null ? -Infinity : Date.parse(started_at),
+    endMs: completed_at == null ? Infinity : Date.parse(completed_at)
   };
 }
 function filterMetricsByStep({ name, startMs, endMs }, metricsData) {
   const inWindow = ({
     unixTimeMs
-  }) => (startMs === undefined || startMs <= unixTimeMs) && (endMs === undefined || unixTimeMs <= endMs);
+  }) => startMs <= unixTimeMs && unixTimeMs <= endMs;
   return {
     stepName: name,
     data: {
@@ -102193,22 +102193,19 @@ function filterMetricsByStep({ name, startMs, endMs }, metricsData) {
 }
 function toStepDurations({
   name,
-  startMs: startedAtUnixTimeMs,
-  endMs: completedAtUnixTimeMs
+  startMs,
+  endMs
 }) {
-  if (startedAtUnixTimeMs === undefined || completedAtUnixTimeMs === undefined) {
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
     return [];
   }
-  if (!Number.isFinite(startedAtUnixTimeMs) || !Number.isFinite(completedAtUnixTimeMs)) {
-    return [];
-  }
-  const clampedCompletedAtUnixTimeMs = Math.max(startedAtUnixTimeMs, completedAtUnixTimeMs);
+  const completedAtUnixTimeMs = Math.max(startMs, endMs);
   return [
     {
       stepName: name,
-      startedAtUnixTimeMs,
-      completedAtUnixTimeMs: clampedCompletedAtUnixTimeMs,
-      durationMs: clampedCompletedAtUnixTimeMs - startedAtUnixTimeMs
+      startedAtUnixTimeMs: startMs,
+      completedAtUnixTimeMs,
+      durationMs: completedAtUnixTimeMs - startMs
     }
   ];
 }
@@ -102229,7 +102226,7 @@ async function getMetricsData(jobs) {
     const workflowSteps = (jobs.find(isCurrentRunnerJob)?.steps ?? []).map(stepWindow);
     return {
       ...metricsData,
-      steps: workflowSteps.map((s) => filterMetricsByStep(s, metricsData)).filter(hasMetricsData),
+      steps: workflowSteps.map((step) => filterMetricsByStep(step, metricsData)).filter(hasMetricsData),
       stepDurations: workflowSteps.flatMap(toStepDurations)
     };
   } finally {
@@ -102414,5 +102411,5 @@ async function index() {
 }
 await index();
 
-//# debugId=6FF7FECFE47EA06064756E2164756E21
+//# debugId=62337A95DEF4CFA964756E2164756E21
 //# sourceMappingURL=index.bundle.js.map
