@@ -6,164 +6,50 @@
 
 <!-- textlint-enable ja-technical-writing/ja-no-mixed-period -->
 
-ワークフロー実行中にシステムメトリクスを収集し、Mermaidチャートを出力するGitHub Actionsです。
+GitHub ActionsのジョブでCPU負荷とメモリ使用量を計測し、Mermaidのグラフを出力します。
 
-## 機能
+## ジョブを計測する
 
-- **システムメトリクス収集**: ワークフロー実行中のCPU負荷とメモリ使用量をリアルタイムで収集
-- **ステップ別メトリクス**: GitHub APIを使用してワークフローの各ステップごとにメトリクスを分割
-- **ステップ別所要時間**: GitHub APIを使用して完了した各ステップの所要時間をガントチャートで表示
-- **Mermaidチャート生成**: 収集したメトリクスをMermaid形式の積み上げ棒グラフとして可視化
-- **ジョブサマリー出力**: GitHub Actionsのジョブサマリーに自動的にチャートを表示
+計測したいジョブの最初のステップで、このアクションを1回だけ実行します。
+[計測サーバー](src/main/index.ts)が使う`127.0.0.1:7777`を空けておいてください。
+終了処理では出力に失敗しても、別プロセスで動く計測サーバーに停止を要求します。
+計測対象はランナー全体なので、同じランナーで動く他のプロセスの負荷も含みます。
 
-## 出力例
+[ワークフローの実行例](README.md#measure-a-job)では、2秒間隔で計測します。
+最後のステップをビルドやテストに置き換えてください。
 
-次のようなチャートやデータが出力されます。
+ジョブとステップの時刻を取得するために、`github_token`（既定値は`github.token`）を使います。
+非公開リポジトリでは`actions: read`を付与してください。チェックアウトには`contents: read`も必要です。
+計測間隔は`interval_seconds`に正の整数で指定します。既定値は5秒です。
+短いステップを調べるときは間隔を短くします。
 
-### Step Durations
+## 結果を読み取る
 
-完了した各ステップの開始時刻と所要時間を示すMermaidのガントチャートです。
+[終了処理](src/post/index.ts)でジョブのサマリーにMermaidのグラフを表示します。
+`workflow_metrics.json`は[`workflow_metrics_<タイムスタンプ>`という名前のアーティファクト](images/artifact_example.png)に保存します。
+計測値とステップ別のデータ構造は[スキーマ定義](src/post/lib.ts)で確認できます。
 
-### CPU Loads
+- **Step Durations** は、完了したステップの実行時間をガントチャートで示す。計測の合間に完了したステップには、所要時間だけが表示される場合がある。
+- [**CPU Loads**](images/metrics_example_cpu.png)は、システムとユーザーのCPU使用率を示す。
+- [**Memory Usages**](images/metrics_example_memory.png)は、使用中のメモリと利用可能なメモリの量を示す。
 
-システム/ユーザーCPU負荷の積み上げ棒グラフです。
+ジョブの一覧を取得できない場合は、トークンに`actions: read`の権限があるか確認してください。
+全体のグラフしか表示されない場合は、実行中のジョブのランナー名が`RUNNER_NAME`と一致するか確認してください。
+ステップ別のグラフは、実行中にCPUとメモリの両方を計測できたステップに表示します。
 
-![CPU Loads](images/metrics_example_cpu.png)
+## 開発
 
-### Memory Usages
+[.node-version](.node-version)と[.bun-version](.bun-version)で指定したバージョンを用意します。
+アクションの実行環境は[action.yml](action.yml)で指定したNode.jsです。
 
-使用中/空きメモリの積み上げ棒グラフです。
-
-![Memory Usages](images/metrics_example_memory.png)
-
-### Artifacts
-
-CPU Loads、Memory Usages、Step DurationsのJSONデータです。
-
-![Artifacts](images/artifact_example.png)
-
-## 使い方
-
-このアクションはワークフローの**先頭**で実行することを前提としています。
-
-```yaml
-name: Example Workflow
-
-on: [push]
-
-jobs:
-  example:
-    runs-on: ubuntu-latest
-    permissions:
-      # private repositoryにおいては必須
-      actions: read
-    steps:
-      # ワークフローの先頭でactions-workflow-metricsを実行
-      - name: Start Workflow Telemetry
-        uses: dev-hato/actions-workflow-metrics@v1
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-
-      # 以降の通常のステップ
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Run tests
-        run: npm test
-
-      # ... その他のステップ
-```
-
-### 実行フロー
-
-1. **main** (ワークフロー開始時): バックグラウンドでメトリクス収集サーバーを起動
-2. **ワークフローの各ステップ**: 通常通り実行されながらバックグラウンドでメトリクスが収集される
-3. **post** (ワークフロー終了時): 収集したメトリクスをMermaidチャートとして描画し、ジョブサマリーに出力
-
-## 技術スタック
-
-- **Node.js**: 24.x
-- **TypeScript**: 5
-- **パッケージマネージャー**: Bun
-- **主要ライブラリ**:
-  - `systeminformation`: システムメトリクス収集
-  - `zod`: スキーマバリデーション
-  - `@actions/core`: GitHub Actions連携
-  - `@actions/github`: ステップ別メトリクス取得用GitHub APIクライアント
-
-## 開発セットアップ
-
-### 1. 依存関係のインストール
-
-```bash
-bun install
-```
-
-### 2. pre-commitのセットアップ（推奨）
-
-セキュリティのため、[pre-commit](https://pre-commit.com/)をインストールしてください。コミット時にクレデンシャルが含まれていないか自動チェックされます。
-
-```bash
-# macOSの場合
-brew install pre-commit
-
-# またはpipを使用
-pip install pre-commit
-
-# pre-commitフックをインストール
-pre-commit install
-```
-
-これにより、コミット時に自動的にgitleaksが実行されます。
-APIキーやトークンなどの機密情報が含まれていないかチェックされます。
-
-## 開発コマンド
-
-```bash
-# 型チェック + バンドル（dist/ディレクトリに出力）
-bun run build
-
-# ユニットテストの実行（Bunテストランナー）
+```sh
+bun install --frozen-lockfile
 bun test
-
-# コードフォーマット（Prettier）
-bun run fix
+bun run build
 ```
 
-## プロジェクト構成
+`bun run build`は`bun run fix`（rulesyncとPrettier）、型チェック、バンドルの生成を順に実行します。
+`dist/`の変更はソースと一緒にコミットします。
+コミット時に秘密情報を検査するには、[pre-commit](https://pre-commit.com/)を導入して`pre-commit install`を実行します。
 
-```text
-src/
-├── lib.ts                 # 共通スキーマとサーバー設定
-├── main/
-│   ├── index.ts           # mainエントリーポイント（サーバー起動）
-│   ├── server.ts          # メトリクス収集HTTPサーバー
-│   ├── metrics.ts         # Metricsクラス（メトリクス管理）
-│   └── metrics.test.ts    # Metricsクラスのテスト
-└── post/
-    ├── index.ts           # postエントリーポイント（ジョブサマリー出力）
-    ├── lib.ts             # メトリクスフェッチとレンダリング
-    ├── lib.test.ts        # レンダリングロジックのテスト
-    ├── renderer.ts        # Mermaidチャート生成
-    └── renderer.test.ts   # Mermaidチャート生成のテスト
-```
-
-## アーキテクチャ
-
-### main実行時
-
-1. `src/main/index.ts`が実行される
-2. Node.jsで`src/main/server.ts`をデタッチドプロセスとして起動
-3. サーバーが`127.0.0.1:7777`でメトリクスJSONを配信開始
-4. `Metrics`クラスが5秒ごとに`systeminformation`ライブラリを使ってCPU/メモリ情報を収集
-
-### post実行時
-
-1. `src/post/index.ts`が実行される
-2. `127.0.0.1:7777`からメトリクスJSONを取得（タイムアウト： 10秒）
-3. `Renderer`クラスがMermaidチャートを生成
-4. `@actions/core`の`summary` APIでジョブサマリーに出力
-
-## ライセンス
-
-[MIT License](LICENSE)
+[MITライセンス](LICENSE)
