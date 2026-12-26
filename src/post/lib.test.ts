@@ -288,6 +288,14 @@ describe("getMetricsData", () => {
     expectOnlyFirstDataPoint(result);
   });
 
+  it("includes samples exactly at both step boundaries", async () => {
+    globalThis.fetch = createMockFetch(sampleMetricsData);
+    const result = await getMetricsData([createJob({ steps: [buildStep] })]);
+    expect(result.steps).toEqual([
+      { stepName: "Build", data: sampleMetricsData },
+    ]);
+  });
+
   it("should return durations of completed steps only", async (): Promise<void> => {
     globalThis.fetch = createMockFetch(sampleMetricsData);
 

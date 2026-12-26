@@ -101427,40 +101427,40 @@ var metricsDataWithStepsSchema = metricsDataSchema.extend({
 function isCurrentRunnerJob(job) {
   return job.status === "in_progress" && job.runner_name === process.env.RUNNER_NAME;
 }
-function filter(unixTimeMs, workflowStep) {
-  const startMs = workflowStep.started_at == null ? undefined : new Date(workflowStep.started_at).getTime();
-  const endMs = workflowStep.completed_at == null ? undefined : new Date(workflowStep.completed_at).getTime();
-  return (startMs === undefined || startMs <= unixTimeMs) && (endMs === undefined || unixTimeMs <= endMs);
-}
-function filterMetricsByStep(workflowStep, metricsData) {
+function stepWindow({ name, started_at, completed_at }) {
   return {
-    stepName: workflowStep.name,
+    name,
+    startMs: started_at == null ? -Infinity : Date.parse(started_at),
+    endMs: completed_at == null ? Infinity : Date.parse(completed_at)
+  };
+}
+function filterMetricsByStep({ name, startMs, endMs }, metricsData) {
+  const inWindow = ({
+    unixTimeMs
+  }) => startMs <= unixTimeMs && unixTimeMs <= endMs;
+  return {
+    stepName: name,
     data: {
-      cpuLoadPercentages: metricsData.cpuLoadPercentages.filter(({ unixTimeMs }) => filter(unixTimeMs, workflowStep)),
-      memoryUsageMBs: metricsData.memoryUsageMBs.filter(({ unixTimeMs }) => filter(unixTimeMs, workflowStep))
+      cpuLoadPercentages: metricsData.cpuLoadPercentages.filter(inWindow),
+      memoryUsageMBs: metricsData.memoryUsageMBs.filter(inWindow)
     }
   };
 }
 function toStepDurations({
   name,
-  started_at,
-  completed_at
+  startMs,
+  endMs
 }) {
-  if (started_at == null || completed_at == null) {
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
     return [];
   }
-  const startedAtUnixTimeMs = new Date(started_at).getTime();
-  const completedAtUnixTimeMs = new Date(completed_at).getTime();
-  if (!Number.isFinite(startedAtUnixTimeMs) || !Number.isFinite(completedAtUnixTimeMs)) {
-    return [];
-  }
-  const clampedCompletedAtUnixTimeMs = Math.max(startedAtUnixTimeMs, completedAtUnixTimeMs);
+  const completedAtUnixTimeMs = Math.max(startMs, endMs);
   return [
     {
       stepName: name,
-      startedAtUnixTimeMs,
-      completedAtUnixTimeMs: clampedCompletedAtUnixTimeMs,
-      durationMs: clampedCompletedAtUnixTimeMs - startedAtUnixTimeMs
+      startedAtUnixTimeMs: startMs,
+      completedAtUnixTimeMs,
+      durationMs: completedAtUnixTimeMs - startMs
     }
   ];
 }
@@ -101478,10 +101478,10 @@ async function getMetricsData(jobs) {
       throw new Error(`Failed to fetch metrics: ${res.status} ${res.statusText}`);
     }
     const metricsData = metricsDataSchema.parse(await res.json());
-    const workflowSteps = jobs.find(isCurrentRunnerJob)?.steps ?? [];
+    const workflowSteps = (jobs.find(isCurrentRunnerJob)?.steps ?? []).map(stepWindow);
     return {
       ...metricsData,
-      steps: workflowSteps.map((s) => filterMetricsByStep(s, metricsData)).filter(hasMetricsData),
+      steps: workflowSteps.map((step) => filterMetricsByStep(step, metricsData)).filter(hasMetricsData),
       stepDurations: workflowSteps.flatMap(toStepDurations)
     };
   } finally {
@@ -101666,5 +101666,5 @@ async function index() {
 }
 await index();
 
-//# debugId=F1C77A00FC9DE84664756E2164756E21
+//# debugId=B32A3904EF79A3B564756E2164756E21
 //# sourceMappingURL=index.bundle.js.map
