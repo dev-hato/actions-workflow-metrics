@@ -40,7 +40,8 @@ Use the [JSON schema in the source](src/post/lib.ts) to interpret the raw sample
 - **CPU Loads** shows system and user CPU percentages. [View the CPU chart](images/metrics_example_cpu.png).
 - **Memory Usages** shows active and available memory. [View the memory chart](images/metrics_example_memory.png).
 
-If only the overall charts appear, check the token permissions and runner name.
+If the post step cannot list jobs, check that the token has `actions: read` permission.
+If only the overall charts appear, check the runner name and step timestamps.
 The action matches a running job by runner name. It groups samples by GitHub step times.
 Only steps with both CPU and memory samples get their own charts.
 [View the artifact example](images/artifact_example.png).
