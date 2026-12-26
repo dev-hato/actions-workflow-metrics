@@ -11,25 +11,9 @@ GitHub ActionsのジョブでCPU負荷とメモリ使用量を計測し、Mermai
 ## ジョブを計測する
 
 計測したいジョブごとに、最初のステップでこのアクションを実行します。
-次の例ではGitの追跡ファイル数を数えています。最後のステップをビルドやテストに置き換えてください。
+[ワークフローの実行例](README.md#measure-a-job)では、2秒間隔で計測します。
+最後のステップをビルドやテストに置き換えてください。
 計測対象はランナー全体なので、同じランナーで動く他のプロセスの負荷も含みます。
-
-```yaml
-on: [push]
-
-jobs:
-  measure:
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: read
-    steps:
-      - uses: dev-hato/actions-workflow-metrics@0e05ebe1f031840e40f354e7305ba28b6af63e1a # v0.1.0
-        with:
-          interval_seconds: "2"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: git ls-files | wc -l
-```
 
 ジョブとステップの時刻を取得するために、`github_token`（既定値は`github.token`）を使います。
 非公開リポジトリでは`actions: read`を付与してください。チェックアウトには`contents: read`も必要です。
