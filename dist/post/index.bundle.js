@@ -23659,19 +23659,33 @@ var require_index_min = __commonJS(function(exports) {
     return (r) => (n ??= A(e, t)).match(r);
   };
   exports.filter = N, exports.minimatch.filter = exports.filter;
-  var P = (e, t = {}) => Object.assign({}, e, t);
+  var P = (e, t = {}) => {
+    let n = {};
+    for (let r of [e, t])
+      for (let e in r) {
+        let t = r[e];
+        e === `__proto__` ? Object.assign(n, { [e]: t }) : n[e] = t;
+      }
+    return n;
+  };
   var F = (e) => {
-    if (!e || typeof e != `object` || !Object.keys(e).length)
+    let t = true;
+    if (e && typeof e == `object`)
+      for (let n in e) {
+        t = false;
+        break;
+      }
+    if (t)
       return exports.minimatch;
-    let t = exports.minimatch;
-    return Object.assign((n, r, i = {}) => t(n, r, P(e, i)), { Minimatch: class extends t.Minimatch {
+    let n = exports.minimatch;
+    return Object.assign((t, r, i = {}) => n(t, r, P(e, i)), { Minimatch: class extends n.Minimatch {
       constructor(t, n = {}) {
         super(t, P(e, n));
       }
-      static defaults(n) {
-        return t.defaults(P(e, n)).Minimatch;
+      static defaults(t) {
+        return n.defaults(P(e, t)).Minimatch;
       }
-    }, unescape: (n, r = {}) => t.unescape(n, P(e, r)), escape: (n, r = {}) => t.escape(n, P(e, r)), filter: (n, r = {}) => t.filter(n, P(e, r)), defaults: (n) => t.defaults(P(e, n)), braceExpand: (n, r = {}) => t.braceExpand(n, P(e, r)), match: (n, r, i = {}) => t.match(n, r, P(e, i)), sep: t.sep, GLOBSTAR: exports.GLOBSTAR });
+    }, unescape: (t, r = {}) => n.unescape(t, P(e, r)), escape: (t, r = {}) => n.escape(t, P(e, r)), filter: (t, r = {}) => n.filter(t, P(e, r)), defaults: (t) => n.defaults(P(e, t)), braceExpand: (t, r = {}) => n.braceExpand(t, P(e, r)), match: (t, r, i = {}) => n.match(t, r, P(e, i)), sep: n.sep, GLOBSTAR: exports.GLOBSTAR });
   };
   exports.defaults = F, exports.minimatch.defaults = exports.defaults;
   var ee = (e, t = {}) => {
@@ -101666,5 +101680,5 @@ async function index() {
 }
 await index();
 
-//# debugId=F1C77A00FC9DE84664756E2164756E21
+//# debugId=4E207522777F4C0664756E2164756E21
 //# sourceMappingURL=index.bundle.js.map
