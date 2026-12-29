@@ -23547,7 +23547,7 @@ var require_index_min = __commonJS(function(exports) {
   var c = /* @__PURE__ */ e((e) => {
     Object.defineProperty(e, "__esModule", { value: true }), e.unescape = undefined, e.unescape = (t, { windowsPathsNoEscape: n = false, allowWindowsEscape: r, magicalBraces: i = true } = {}) => {
       let a = n || r === false;
-      return a && t.startsWith(`@(!)`) ? `!` + (0, e.unescape)(t.slice(4), { windowsPathsNoEscape: a, magicalBraces: i }) : i ? a ? t.replace(/\[([^/\\])\]/g, `$1`) : t.replace(/\\.|\[([^/\\])\]/g, (e, t) => t ?? e).replace(/\\([^/])/g, `$1`) : a ? t.replace(/\[([^/\\{}])\]/g, `$1`) : t.replace(/\\.|\[([^/\\{}])\]/g, (e, t) => t ?? e).replace(/\\([^/{}])/g, `$1`);
+      return a && t.startsWith(`@(!)`) ? `!` + (0, e.unescape)(t.slice(4), { windowsPathsNoEscape: a, magicalBraces: i }) : i ? a ? t.replace(/\[([^/\\])\]/gu, `$1`) : t.replace(/\\.|\[([^/\\])\]/gu, (e, t) => t ?? e).replace(/\\([^/])/g, `$1`) : a ? t.replace(/\[([^/\\{}])\]/gu, `$1`) : t.replace(/\\.|\[([^/\\{}])\]/gu, (e, t) => t ?? e).replace(/\\([^/{}])/g, `$1`);
     };
   });
   Object.defineProperty(exports, "__esModule", { value: true }), exports.unescape = exports.escape = exports.Minimatch = exports.match = exports.braceExpand = exports.defaults = exports.filter = exports.GLOBSTAR = exports.sep = exports.minimatch = undefined;
@@ -101680,5 +101680,5 @@ async function index() {
 }
 await index();
 
-//# debugId=4E207522777F4C0664756E2164756E21
+//# debugId=3F30AF83CB373B9664756E2164756E21
 //# sourceMappingURL=index.bundle.js.map
