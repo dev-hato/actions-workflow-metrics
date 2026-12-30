@@ -103,8 +103,7 @@ A weakness here can affect every user of the action.
 - Keep the metrics HTTP server bound to localhost only. Do not expose new endpoints or accept data that changes behavior.
 - Never log or write secrets (e.g. `GITHUB_TOKEN`) to the job summary, artifacts, or console output.
 - Avoid shell command construction from input. When spawning processes, pass arguments as arrays, never as interpolated strings.
-- Pin GitHub Actions to full commit SHAs.
-  Keep dependencies minimal, since all dependencies are bundled into `dist/`.
+- Keep dependencies minimal, since all dependencies are bundled into `dist/`.
 - When reviewing, check `dist/` changes for unexpected code that does not correspond to `src/` changes.
 - When fixing a security issue, always write a test that confirms the issue no longer reproduces.
   - Use the input an attacker would send, and check that it is escaped or rejected after the fix.
