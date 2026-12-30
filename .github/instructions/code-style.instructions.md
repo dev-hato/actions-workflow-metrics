@@ -5,17 +5,9 @@ applyTo: src/**/*,dist/**/*,scripts/**/*
 
 # Code Style
 
-## Build Process
-
-**Critical**: `dist/` directory must be committed. All dependencies are bundled into dist files.
-
-## Implementation Notes
-
+- **Critical**: `dist/` directory must be committed. All dependencies are bundled into dist files.
 - **Node.js compatibility**: Uses `import.meta.url` with `dirname(fileURLToPath())`.
   Avoids Bun-specific `import.meta.dir`.
-
-## Coding Conventions
-
 - **Zod types**: Use `z.output<typeof schema>` (or `z.input`) for inferred types.
   Do not use `z.TypeOf`, which is deprecated in Zod v4.
 - **Comment placement**: Put a comment directly above the line or block it explains.
@@ -29,9 +21,7 @@ applyTo: src/**/*,dist/**/*,scripts/**/*
   For example, clamp the end time to be no earlier than the start time.
   Then compute the duration from the clamped values.
 - **Renderer method roles**: In `src/post/renderer.ts`, `format*` methods build fragments.
-  Examples are `formatLegends` and `formatTimes`.
   `render*` methods assemble sections by calling `format*` methods inside template literals.
-  Examples are `renderChart` and `renderSection`.
   Keep each method to one of these roles; split a method that does both.
 - **Prefer `const`**: In TypeScript and JavaScript, declare variables with `const`.
   Choose a style that does not need reassignment.

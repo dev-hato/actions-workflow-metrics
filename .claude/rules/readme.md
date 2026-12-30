@@ -5,12 +5,7 @@ paths:
   - action.yml
 ---
 
-# Documentation
-
-This project maintains bilingual documentation:
-
-- **README.md** - English documentation
-- **README.ja.md** - Japanese documentation
+# README.md and README.ja.md
 
 **Important**: When updating either readme file, the other must be updated accordingly.
 Keep both files synchronized with the same content in the appropriate language.
