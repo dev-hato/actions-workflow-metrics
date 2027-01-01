@@ -80,7 +80,7 @@ This action runs inside other repositories' workflows.
 A weakness here can affect every user of the action.
 
 - Treat all external input as untrusted.
-  This includes action inputs, environment variables, step names, and responses from the metrics server.
+  This includes action inputs, environment variables, step names, and metrics server responses.
   Validate them (e.g. with the Zod schema) before use.
   Escape step names separately for Mermaid and Markdown.
 - Bind the metrics server to loopback and check the `Host` header to prevent DNS rebinding.
