@@ -67,71 +67,51 @@ function isCurrentRunnerJob(job: components["schemas"]["job"]): boolean {
   );
 }
 
-function filter(unixTimeMs: number, workflowStep: GitHubJobStep): boolean {
-  const startMs: number | undefined =
-    workflowStep.started_at == null
-      ? undefined
-      : new Date(workflowStep.started_at).getTime();
-  const endMs: number | undefined =
-    workflowStep.completed_at == null
-      ? undefined
-      : new Date(workflowStep.completed_at).getTime();
-  return (
-    (startMs === undefined || startMs <= unixTimeMs) &&
-    (endMs === undefined || unixTimeMs <= endMs)
-  );
+function stepWindow({ name, started_at, completed_at }: GitHubJobStep) {
+  return {
+    name,
+    startMs: started_at == null ? -Infinity : Date.parse(started_at),
+    endMs: completed_at == null ? Infinity : Date.parse(completed_at),
+  };
 }
 
+type StepWindow = ReturnType<typeof stepWindow>;
+
 function filterMetricsByStep(
-  workflowStep: GitHubJobStep,
+  { name, startMs, endMs }: StepWindow,
   metricsData: z.output<typeof metricsDataSchema>,
 ): z.output<typeof stepSchema> {
+  const inWindow = ({
+    unixTimeMs,
+  }: z.output<typeof unixTimeMsSchema>): boolean =>
+    startMs <= unixTimeMs && unixTimeMs <= endMs;
   return {
-    stepName: workflowStep.name,
+    stepName: name,
     data: {
-      cpuLoadPercentages: metricsData.cpuLoadPercentages.filter(
-        ({ unixTimeMs }: z.output<typeof unixTimeMsSchema>): boolean =>
-          filter(unixTimeMs, workflowStep),
-      ),
-      memoryUsageMBs: metricsData.memoryUsageMBs.filter(
-        ({ unixTimeMs }: z.output<typeof unixTimeMsSchema>): boolean =>
-          filter(unixTimeMs, workflowStep),
-      ),
+      cpuLoadPercentages: metricsData.cpuLoadPercentages.filter(inWindow),
+      memoryUsageMBs: metricsData.memoryUsageMBs.filter(inWindow),
     },
   };
 }
 
 function toStepDurations({
   name,
-  started_at,
-  completed_at,
-}: GitHubJobStep): z.output<typeof stepDurationSchema>[] {
-  // Steps still running (e.g. this post step) have no completed_at and are skipped
-  if (started_at == null || completed_at == null) {
+  startMs,
+  endMs,
+}: StepWindow): z.output<typeof stepDurationSchema>[] {
+  // Open-ended steps can have samples, but durations require two valid times.
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
     return [];
   }
 
-  const startedAtUnixTimeMs: number = new Date(started_at).getTime();
-  const completedAtUnixTimeMs: number = new Date(completed_at).getTime();
-  // Malformed timestamps parse to NaN, which would break the Gantt chart and the artifact
-  if (
-    !Number.isFinite(startedAtUnixTimeMs) ||
-    !Number.isFinite(completedAtUnixTimeMs)
-  ) {
-    return [];
-  }
-
-  // Clock skew can put the completion before the start, so the step ends no earlier than it starts
-  const clampedCompletedAtUnixTimeMs: number = Math.max(
-    startedAtUnixTimeMs,
-    completedAtUnixTimeMs,
-  );
+  // Clock skew can put the completion before the start.
+  const completedAtUnixTimeMs = Math.max(startMs, endMs);
   return [
     {
       stepName: name,
-      startedAtUnixTimeMs,
-      completedAtUnixTimeMs: clampedCompletedAtUnixTimeMs,
-      durationMs: clampedCompletedAtUnixTimeMs - startedAtUnixTimeMs,
+      startedAtUnixTimeMs: startMs,
+      completedAtUnixTimeMs,
+      durationMs: completedAtUnixTimeMs - startMs,
     },
   ];
 }
@@ -161,14 +141,13 @@ export async function getMetricsData(
 
     const metricsData: z.output<typeof metricsDataSchema> =
       metricsDataSchema.parse(await res.json());
-    const workflowSteps: GitHubJobStep[] =
-      jobs.find(isCurrentRunnerJob)?.steps ?? [];
+    const workflowSteps = (jobs.find(isCurrentRunnerJob)?.steps ?? []).map(
+      stepWindow,
+    );
     return {
       ...metricsData,
       steps: workflowSteps
-        .map((s: GitHubJobStep): z.output<typeof stepSchema> =>
-          filterMetricsByStep(s, metricsData),
-        )
+        .map((step) => filterMetricsByStep(step, metricsData))
         .filter(hasMetricsData),
       stepDurations: workflowSteps.flatMap(toStepDurations),
     };
