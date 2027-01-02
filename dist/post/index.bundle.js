@@ -23803,7 +23803,7 @@ var e = (e, t, n) => {
       return n.defaults(G(e, t)).Minimatch;
     }
   }, unescape: (t, r = {}) => n.unescape(t, G(e, r)), escape: (t, r = {}) => n.escape(t, G(e, r)), filter: (t, r = {}) => n.filter(t, G(e, r)), defaults: (t) => n.defaults(G(e, t)), braceExpand: (t, r = {}) => n.braceExpand(t, G(e, r)), match: (t, r, i = {}) => n.match(t, r, G(e, i)), sep: n.sep, GLOBSTAR: W });
-}, K = (e, t = {}) => (I(e), t.nobrace || !/\{(?:(?!\{).)*\}/.test(e) ? [e] : C(t.windowsPathsNoEscape || t[ur] === false ? e.replace(/\\/g, `\\\\`).replace(/\[([{}])\]/g, `[\\$1]`) : e.replace(/\\\\/g, `\\\\\\\\`), { max: z(t.braceExpandMax) })), na, ra = (e, t) => {
+}, K = (e, t = {}) => (I(e), t.nobrace || !/\{(?:(?!\{).)*\}/s.test(e) ? [e] : C(t.windowsPathsNoEscape || t[ur] === false ? e.replace(/\\/g, `\\\\`).replace(/\[([{}])\]/g, `[\\$1]`) : e.replace(/\\\\/g, `\\\\\\\\`), { max: z(t.braceExpandMax) })), na, ra = (e, t) => {
   let n = [];
   for (let r = 0;r < e.length; r++) {
     let i = e.charAt(r);
@@ -101951,5 +101951,5 @@ async function index() {
 }
 await index();
 
-//# debugId=3A470011CFEC498364756E2164756E21
+//# debugId=609C42A444CBEB2E64756E2164756E21
 //# sourceMappingURL=index.bundle.js.map
