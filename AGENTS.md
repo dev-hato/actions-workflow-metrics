@@ -41,8 +41,8 @@ Do not edit the files that rulesync generates from it.
 # Code Style
 
 - **Critical**: `dist/` directory must be committed. All dependencies are bundled into dist files.
-- **Node.js compatibility**: Uses `import.meta.url` with `dirname(fileURLToPath())`.
-  Avoids Bun-specific `import.meta.dir`.
+- **Node.js compatibility**: Bun builds the bundles, but Node.js runs them.
+  Use `dirname(fileURLToPath(import.meta.url))` instead of Bun's `import.meta.dir`.
 - **Zod types**: Use `z.output<typeof schema>` (or `z.input`) for inferred types.
   Do not use `z.TypeOf`, which is deprecated in Zod v4.
 - **Comment placement**: Put a comment directly above the line or block it explains.
@@ -54,7 +54,7 @@ Do not edit the files that rulesync generates from it.
 - **Consistent clamping and validation**: Apply the same clamping or validation to every related value.
   This keeps them consistent (e.g. for clock skew or non-finite timestamps).
   For example, clamp the end time to be no earlier than the start time.
-  Then compute the duration from the clamped values.
+  Use the same clamped timestamps for the JSON artifact and charts when computing durations.
 - **Renderer method roles**: In `src/post/renderer.ts`, `format*` methods build fragments.
   `render*` methods assemble sections by calling `format*` methods inside template literals.
   Keep each method to one of these roles; split a method that does both.
@@ -80,9 +80,12 @@ This action runs inside other repositories' workflows.
 A weakness here can affect every user of the action.
 
 - Treat all external input as untrusted.
-  This includes action inputs, environment variables, and responses from the metrics server.
+  This includes action inputs, environment variables, step names, and metrics server responses.
   Validate them (e.g. with the Zod schema) before use.
-- Keep the metrics HTTP server bound to localhost only. Do not expose new endpoints or accept data that changes behavior.
+  Escape step names separately for Mermaid and Markdown.
+- Bind the metrics server to loopback and check the `Host` header to prevent DNS rebinding.
+  Keep `/finish` available so the post action can shut down the server.
+  Do not add endpoints or accept data that changes behavior.
 - Never log or write secrets (e.g. `GITHUB_TOKEN`) to the job summary, artifacts, or console output.
 - Avoid shell command construction from input. When spawning processes, pass arguments as arrays, never as interpolated strings.
 - Keep dependencies minimal, since all dependencies are bundled into `dist/`.

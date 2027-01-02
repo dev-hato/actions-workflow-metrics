@@ -12,8 +12,8 @@ description: Conventions for writing and building code
 # Code Style
 
 - **Critical**: `dist/` directory must be committed. All dependencies are bundled into dist files.
-- **Node.js compatibility**: Uses `import.meta.url` with `dirname(fileURLToPath())`.
-  Avoids Bun-specific `import.meta.dir`.
+- **Node.js compatibility**: Bun builds the bundles, but Node.js runs them.
+  Use `dirname(fileURLToPath(import.meta.url))` instead of Bun's `import.meta.dir`.
 - **Zod types**: Use `z.output<typeof schema>` (or `z.input`) for inferred types.
   Do not use `z.TypeOf`, which is deprecated in Zod v4.
 - **Comment placement**: Put a comment directly above the line or block it explains.
@@ -25,7 +25,7 @@ description: Conventions for writing and building code
 - **Consistent clamping and validation**: Apply the same clamping or validation to every related value.
   This keeps them consistent (e.g. for clock skew or non-finite timestamps).
   For example, clamp the end time to be no earlier than the start time.
-  Then compute the duration from the clamped values.
+  Use the same clamped timestamps for the JSON artifact and charts when computing durations.
 - **Renderer method roles**: In `src/post/renderer.ts`, `format*` methods build fragments.
   `render*` methods assemble sections by calling `format*` methods inside template literals.
   Keep each method to one of these roles; split a method that does both.

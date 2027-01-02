@@ -10,9 +10,12 @@ This action runs inside other repositories' workflows.
 A weakness here can affect every user of the action.
 
 - Treat all external input as untrusted.
-  This includes action inputs, environment variables, and responses from the metrics server.
+  This includes action inputs, environment variables, step names, and metrics server responses.
   Validate them (e.g. with the Zod schema) before use.
-- Keep the metrics HTTP server bound to localhost only. Do not expose new endpoints or accept data that changes behavior.
+  Escape step names separately for Mermaid and Markdown.
+- Bind the metrics server to loopback and check the `Host` header to prevent DNS rebinding.
+  Keep `/finish` available so the post action can shut down the server.
+  Do not add endpoints or accept data that changes behavior.
 - Never log or write secrets (e.g. `GITHUB_TOKEN`) to the job summary, artifacts, or console output.
 - Avoid shell command construction from input. When spawning processes, pass arguments as arrays, never as interpolated strings.
 - Keep dependencies minimal, since all dependencies are bundled into `dist/`.
