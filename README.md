@@ -8,7 +8,6 @@ A GitHub Actions for collecting system metrics during workflows and outputting M
 
 Run the action once, as the first step of each job you want to measure.
 Keep `127.0.0.1:7777` free for the [metrics server](src/main/index.ts).
-The post step requests shutdown of this detached server even if reporting fails.
 Measurements include other processes on the runner.
 
 Replace the last step with your build or tests.
@@ -31,22 +30,22 @@ jobs:
 ```
 
 The action uses `github_token` (default `github.token`) to read job and step times.
-Give it `actions: read` for private repositories. Checkout also needs `contents: read`.
+Give it `actions: read` for private repositories.
 Set `interval_seconds` to a positive integer. The default is 5 seconds.
 A shorter interval helps capture brief steps.
 
 ## Read the results
 
 The [post step](src/post/index.ts) writes Mermaid charts to the job summary.
-It uploads `workflow_metrics.json` in a [`workflow_metrics_<timestamp>` artifact](images/artifact_example.png).
+It uploads `workflow_metrics.json` in a `workflow_metrics_<timestamp>` artifact.
 See the [schema](src/post/lib.ts) for raw samples and step data.
 
 - **Step Durations** shows completed steps on a Gantt chart. A step can have a duration but no samples if it finishes between measurements.
-- [**CPU Loads**](images/metrics_example_cpu.png) shows system and user CPU percentages.
-- [**Memory Usages**](images/metrics_example_memory.png) shows active and available memory.
+- **CPU Loads** shows system and user CPU percentages.\
+  ![CPU Loads](images/metrics_example_cpu.png)
+- **Memory Usages** shows active and available memory.\
+  ![Memory Usages](images/metrics_example_memory.png)
 
-If the post step cannot list jobs, check that the token has `actions: read` permission.
-If only the overall charts appear, check that the running job’s runner name matches `RUNNER_NAME`.
 A step gets its own charts only if both CPU and memory samples fall within its time range.
 
 ## Development
